@@ -354,7 +354,9 @@ module.exports = {
                         components: [biletButonlar]
                     });
                 } catch (sendError) {
-                    await kanal.delete('TMF ticket setup failed while sending the welcome panel').catch(() => {});
+                    await kanal.delete('TMF ticket setup failed while sending the welcome panel').catch(deleteError => {
+                        console.warn(`[TICKET] Ticket kurulumu geri alınırken kanal silinemedi (${kanal.id}): ${deleteError?.message || deleteError}`);
+                    });
                     throw sendError;
                 }
 

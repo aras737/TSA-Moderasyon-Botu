@@ -2,6 +2,11 @@ const {
      SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionsBitField, ChannelType,
     MessageFlags
 } = require('discord.js');
+const { registerPrefix } = require('../utils/interaction-registry');
+
+// Bu paneldeki butonları aşağıdaki özel dinleyici ACK eder (genel yönetici dokunmaz).
+registerPrefix('tsa_ses_olustur_');
+registerPrefix('tsa_oda_sil_');
 const Storage = require('../services/storage');
 
 // Çift event kaydını önleyen koruma kilidi
@@ -154,7 +159,9 @@ function registerSesPanelEvents(client) {
                     } catch (error) {
                         console.error(error);
                         if (yeniSesKanali) {
-                            await yeniSesKanali.delete('TMF ses odası kurulumu tamamlanamadı').catch(() => {});
+                            await yeniSesKanali.delete('TMF ses odası kurulumu tamamlanamadı').catch(deleteError => {
+                                console.warn(`[SES-PANELI] Ses odası geri alınırken kanal silinemedi (${yeniSesKanali.id}): ${deleteError?.message || deleteError}`);
+                            });
                             Storage.delete(`tempVoiceOwner:${yeniSesKanali.id}`);
                         }
                         await inter.editReply({ content: `${basarisizEmoji} Oda oluşturulurken teknik bir hata meydana geldi!` });

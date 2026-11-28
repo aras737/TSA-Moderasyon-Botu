@@ -1,6 +1,37 @@
 const { EmbedBuilder, AuditLogEvent, PermissionFlagsBits } = require('discord.js');
 const { ayarGetir } = require('../utils/db');
 
+// Log kanalına yazılamadığında hata sessizce kaybolmasın: kanal başına en fazla
+// 5 dakikada bir uyarı basılır (yüzlerce olayda konsolu doldurmadan).
+const LOG_UYARI_ARALIGI_MS = 5 * 60 * 1000;
+const logUyariZamani = new Map();
+
+function guvenliLogGonder(logChan, payload, simdi = Date.now()) {
+    return Promise.resolve()
+        .then(() => logChan.send(payload))
+        .catch(error => {
+            const anahtar = `${logChan?.guildId || ''}:${logChan?.id || 'bilinmiyor'}`;
+            const sonUyari = logUyariZamani.get(anahtar);
+            if (sonUyari === undefined || simdi - sonUyari >= LOG_UYARI_ARALIGI_MS) {
+                logUyariZamani.set(anahtar, simdi);
+                console.warn(`[GELISMIS-LOG] Log kanalına yazılamadı (${logChan?.id}): ${error?.message || error}`);
+            }
+            return null;
+        });
+}
+
+// Susturma gerçekten uygulandıysa true döner; başarısızlık loglanır ve çağıran
+// tarafın "susturuldun" duyurusu yapmasını engeller.
+async function zamanAsimiUygula(member, sureMs, sebep) {
+    try {
+        await member.timeout(sureMs, sebep);
+        return true;
+    } catch (error) {
+        console.warn(`[GELISMIS-LOG] ${sebep} için susturma uygulanamadı (${member?.id}): ${error?.message || error}`);
+        return false;
+    }
+}
+
 module.exports = (client) => {
 
     // =========================================================================
@@ -76,7 +107,7 @@ module.exports = (client) => {
 
     // 🔥 PERİYODİK BELLEK TEMİZLEYİCİ (Memory Leak Önleyici)
     // Her 5 dakikada bir RAM'deki eski log kalıntılarını temizler
-    setInterval(() => {
+    const bellekTemizlemeAraligi = setInterval(() => {
         const simdi = Date.now();
         for (const [key, value] of mesajTakip.entries()) {
             const aktif = value.filter(ts => simdi - ts < 3000);
@@ -89,6 +120,8 @@ module.exports = (client) => {
             else banTakip.set(key, aktif);
         }
     }, 5 * 60 * 1000);
+    // Zamanlayıcı kapanışı (SIGTERM) geciktirmesin.
+    bellekTemizlemeAraligi.unref?.();
 
     // =========================================================================
     // 🛡️ ANA MESAJ KORUMALARI (Küfür, Spam, Caps, Bahsetme)
@@ -135,7 +168,7 @@ module.exports = (client) => {
                         { name: '<:Paper:1505146388596391977> Engellenen Mesaj', value: `\`\`\`${message.content.substring(0, 1000)}\`\`\`` }
                     )
                     .setThumbnail(message.author.displayAvatarURL({ dynamic: true })).setColor('#e74c3c').setTimestamp();
-                logChan.send({ embeds: [embed] }).catch(() => {});
+                guvenliLogGonder(logChan, { embeds: [embed] });
             }
             return; 
         }
@@ -154,16 +187,16 @@ module.exports = (client) => {
             mesajTakip.delete(takipAnahtari);
             if (message.member?.moderatable) {
                 await message.delete().catch(() => null);
-                await message.member.timeout(5 * 60 * 1000, 'Spam Koruması Tetiklendi').catch(() => null);
-                message.channel.send({ content: `⚠️ ${message.author} dur kanka! Çok hızlı mesaj attığın için 5 dakika susturuldun.` }).catch(() => null);
+                const susturuldu = await zamanAsimiUygula(message.member, 5 * 60 * 1000, 'Spam Koruması Tetiklendi');
+                if (susturuldu) message.channel.send({ content: `⚠️ ${message.author} dur kanka! Çok hızlı mesaj attığın için 5 dakika susturuldun.` }).catch(() => null);
 
                 const logChan = await getLogChan();
-            if (logChan) {
+            if (susturuldu && logChan) {
                     const embed = new EmbedBuilder()
                         .setTitle('<:sil:1505147967907037275> Otomatik Spam Koruması!')
                         .setDescription(`🛑 **${message.author.tag}** serisinden spam yaptığı için otomatik olarak **5 dakika** susturuldu!`)
                         .setColor('#c0392b').setTimestamp();
-                    logChan.send({ embeds: [embed] }).catch(() => {});
+                    guvenliLogGonder(logChan, { embeds: [embed] });
                 }
             }
             return;
@@ -176,16 +209,16 @@ module.exports = (client) => {
         if (toplamEtiket > 5) {
             if (message.member?.moderatable) {
                 await message.delete().catch(() => null);
-                await message.member.timeout(10 * 60 * 1000, 'Toplu Etiket Koruması Tetiklendi').catch(() => null);
-                message.channel.send({ content: `⚠️ ${message.author} Tek bir mesajda çok fazla kişiyi etiketlediğin için 10 dakika susturuldun kanka!` }).catch(() => null);
+                const susturuldu = await zamanAsimiUygula(message.member, 10 * 60 * 1000, 'Toplu Etiket Koruması Tetiklendi');
+                if (susturuldu) message.channel.send({ content: `⚠️ ${message.author} Tek bir mesajda çok fazla kişiyi etiketlediğin için 10 dakika susturuldun kanka!` }).catch(() => null);
 
                 const logChan = await getLogChan();
-            if (logChan) {
+            if (susturuldu && logChan) {
                     const embed = new EmbedBuilder()
                         .setTitle('<:riva_kilit:1505203119427162192> Toplu Etiket Koruması!')
                         .setDescription(`🚨 **${message.author.tag}** tam \`${toplamEtiket}\` adet etiket atarak milleti darladı ve **10 dakika** susturuldu.`)
                         .setColor('#e67e22').setTimestamp();
-                    logChan.send({ embeds: [embed] }).catch(() => {});
+                    guvenliLogGonder(logChan, { embeds: [embed] });
                 }
             }
             return;
@@ -221,7 +254,7 @@ module.exports = (client) => {
                         )
                         .setColor('#e67e22')
                         .setTimestamp();
-                    logChan.send({ embeds: [embed] }).catch(() => {});
+                    guvenliLogGonder(logChan, { embeds: [embed] });
                 }
                 return;
             }
@@ -284,16 +317,16 @@ module.exports = (client) => {
                                 )
                                 .setColor('#c0392b')
                                 .setTimestamp();
-                            logChan.send({ embeds: [embed] }).catch(() => {});
+                            guvenliLogGonder(logChan, { embeds: [embed] });
                         }
                         return;
                     } catch (error) {
                         console.error('[ROLE-GUARD] Kritik rol geri alınamadı:', error.message);
                         if (logChan) {
-                            logChan.send({
+                            guvenliLogGonder(logChan, {
                                 content: '🚨 Kritik rol ataması tespit edildi ancak bot rol hiyerarşisi/izinleri nedeniyle geri alamadı. Sunucu yöneticisi hemen kontrol etmeli.',
                                 allowedMentions: { parse: [] }
-                            }).catch(() => {});
+                            });
                         }
                     }
                 } else if (
@@ -303,11 +336,11 @@ module.exports = (client) => {
                     !newMember.manageable
                 ) {
                     if (logChan) {
-                        logChan.send({
+                        guvenliLogGonder(logChan, {
                             content:
                                 '🚨 **KRİTİK:** Sunucu sahibi dışındaki bir kullanıcı, botun rol hiyerarşisinin üzerinde bulunan bir üyeye yönetici yetkili rol verdi. TMF botu rolü geri alamadı; sunucu sahibi hemen müdahale etmeli.',
                             allowedMentions: { parse: [] }
-                        }).catch(() => {});
+                        });
                     }
                     return;
                 }
@@ -337,7 +370,7 @@ module.exports = (client) => {
                 embed.setThumbnail(newMember.user.displayAvatarURL() || null)
                     .setColor('#34495e')
                     .setTimestamp();
-                logChan.send({ embeds: [embed] }).catch(() => {});
+                guvenliLogGonder(logChan, { embeds: [embed] });
             }
         }
 
@@ -360,14 +393,14 @@ module.exports = (client) => {
                     { name: '<:Paper:1505146388596391977> Sebep', value: `\`${sebep}\`` }
                 )
                 .setThumbnail(newMember.user.displayAvatarURL()).setColor('#f1c40f').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         } else if (oldTimeout && !newTimeout) {
             if (!logChan) return;
             const embed = new EmbedBuilder()
                 .setTitle('<:Ses:1505164439505342484> Susturulma Kaldırıldı!')
                 .setDescription(`<:uzaybot_kullanicilar:1505146190973505567> **Üye:** ${newMember.user} susturması bitti veya el ile kaldırıldı.`)
                 .setThumbnail(newMember.user.displayAvatarURL()).setColor('#2ecc71').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         }
 
         // TAKMA AD LOGU
@@ -381,7 +414,7 @@ module.exports = (client) => {
                     { name: '<a:tik:1505164671081123840> Yeni Ad', value: `\`${newMember.nickname || 'Yok'}\``, inline: true }
                 )
                 .setThumbnail(newMember.user.displayAvatarURL()).setColor('#1abc9c').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         }
     });
 
@@ -409,7 +442,7 @@ module.exports = (client) => {
         if (message.attachments.size > 0) {
             embed.addFields({ name: '📎 Ek Dosyalar', value: message.attachments.map(a => `[${a.name}](${a.url})`).join('\n').substring(0, 500) });
         }
-        logChan.send({ embeds: [embed] }).catch(() => {});
+        guvenliLogGonder(logChan, { embeds: [embed] });
     });
 
     client.on('messageUpdate', async (oldMessage, newMessage) => {
@@ -427,7 +460,7 @@ module.exports = (client) => {
                 { name: '<a:tik:1505164671081123840> Yeni İçerik', value: `\`\`\`${newMessage.content?.substring(0, 500) || 'Boş'}\`\`\`` }
             )
             .setThumbnail(oldMessage.author.displayAvatarURL() || null).setColor('#f39c12').setTimestamp();
-        logChan.send({ embeds: [embed] }).catch(() => {});
+        guvenliLogGonder(logChan, { embeds: [embed] });
     });
 
     client.on('messageDeleteBulk', async (messages) => {
@@ -448,7 +481,7 @@ module.exports = (client) => {
                 { name: '<:rol:1505201454615629845> Bot Mesajı', value: `\`${botMesajlari}\``, inline: true }
             )
             .setColor('#c0392b').setTimestamp();
-        logChan.send({ embeds: [embed] }).catch(() => {});
+        guvenliLogGonder(logChan, { embeds: [embed] });
     });
 
     // =========================================================================
@@ -470,7 +503,7 @@ module.exports = (client) => {
                 { name: '<:change:1505202806666170501> Tür', value: `\`${channel.type}\``, inline: true }
             )
             .setColor('#2ecc71').setTimestamp();
-        logChan.send({ embeds: [embed] }).catch(() => {});
+        guvenliLogGonder(logChan, { embeds: [embed] });
     });
 
     client.on('channelDelete', async (channel) => {
@@ -510,7 +543,7 @@ module.exports = (client) => {
                 { name: '<:change:1505202806666170501> Tür', value: `\`${channel.type}\``, inline: true }
             )
             .setColor('#c0392b').setTimestamp();
-        logChan.send({ embeds: [embed] }).catch(() => {});
+        guvenliLogGonder(logChan, { embeds: [embed] });
     });
 
     client.on('channelUpdate', async (oldChannel, newChannel) => {
@@ -549,7 +582,7 @@ module.exports = (client) => {
         if (oldChannel.rateLimitPerUser !== newChannel.rateLimitPerUser) embed.addFields({ name: '<:Ses:1505164439505342484> Yavaş Mod', value: `\`${oldChannel.rateLimitPerUser}s\` → \`${newChannel.rateLimitPerUser}s\`` });
 
         embed.setTimestamp();
-        logChan.send({ embeds: [embed] }).catch(() => {});
+        guvenliLogGonder(logChan, { embeds: [embed] });
     });
 
     // =========================================================================
@@ -572,7 +605,7 @@ module.exports = (client) => {
                 { name: '<:riva_kilit:1505203119427162192> Mentionlanabilir', value: `\`${role.mentionable}\``, inline: true }
             )
             .setColor('#3498db').setTimestamp();
-        logChan.send({ embeds: [embed] }).catch(() => {});
+        guvenliLogGonder(logChan, { embeds: [embed] });
     });
 
     client.on('roleDelete', async (role) => {
@@ -589,7 +622,7 @@ module.exports = (client) => {
                 { name: '<:uzaybot_kullanicilar:1505146190973505567> Silen', value: silen, inline: true }
             )
             .setColor('#9b59b6').setTimestamp();
-        logChan.send({ embeds: [embed] }).catch(() => {});
+        guvenliLogGonder(logChan, { embeds: [embed] });
     });
 
     client.on('roleUpdate', async (oldRole, newRole) => {
@@ -606,7 +639,7 @@ module.exports = (client) => {
                 .setDescription(`⚠️ **${newRole.name}** rolünün kritik yetki ayarları kurcalandı kanka!`)
                 .addFields({ name: '<:change:1505202806666170501> Düzenleyen Yetkili', value: düzenleyen })
                 .setColor('#f39c12').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         }
 
         if (oldRole.name === newRole.name && oldRole.color === newRole.color && oldRole.hoist === newRole.hoist && oldRole.mentionable === newRole.mentionable) return;
@@ -621,7 +654,7 @@ module.exports = (client) => {
         if (oldRole.mentionable !== newRole.mentionable) embed.addFields({ name: '<:riva_kilit:1505203119427162192> Mentionlanabilir', value: `\`${oldRole.mentionable}\` → \`${newRole.mentionable}\`` });
 
         embed.setTimestamp();
-        logChan.send({ embeds: [embed] }).catch(() => {});
+        guvenliLogGonder(logChan, { embeds: [embed] });
     });
 
     // =========================================================================
@@ -641,7 +674,7 @@ module.exports = (client) => {
             .setDescription(`⛓️ **#${channel.name}** kanalında Webhook oluşturuldu veya kurcalandı kanka!`)
             .addFields({ name: '<:uzaybot_kullanicilar:1505146190973505567> İşlem Sahibi', value: yapan ? `${yapan}` : '`Bilinmiyor`' })
             .setColor('#9b59b6').setTimestamp();
-        logChan.send({ embeds: [embed] }).catch(() => {});
+        guvenliLogGonder(logChan, { embeds: [embed] });
     });
 
     // =========================================================================
@@ -659,13 +692,13 @@ module.exports = (client) => {
                 .setTitle('<a:join_join:1505202309343215717> Ses Kanalına Giriş!')
                 .setDescription(`<:uzaybot_kullanicilar:1505146190973505567> ${üye} → ${newState.channel} odasına girdi.`)
                 .setThumbnail(üye.displayAvatarURL()).setColor('#1abc9c').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         } else if (oldState.channelId && !newState.channelId) {
             const embed = new EmbedBuilder()
                 .setTitle('<a:Leave_Leave:1505202549706195004> Ses Kanalından Çıkış!')
                 .setDescription(`<:uzaybot_kullanicilar:1505146190973505567> ${üye} → \`${oldState.channel?.name}\` odasından ayrıldı.`)
                 .setThumbnail(üye.displayAvatarURL()).setColor('#95a5a6').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         } else if (oldState.channelId && newState.channelId && oldState.channelId !== newState.channelId) {
             const embed = new EmbedBuilder()
                 .setTitle('<:change:1505202806666170501> Ses Kanalı Değiştirildi!')
@@ -675,28 +708,28 @@ module.exports = (client) => {
                     { name: '<a:online:1505145208046878730> Yeni Oda', value: `${newState.channel}`, inline: true }
                 )
                 .setThumbnail(üye.displayAvatarURL()).setColor('#3498db').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         }
 
         if (oldState.selfVideo !== newState.selfVideo) {
             const embed = new EmbedBuilder().setDescription(`${newState.selfVideo ? '📷 Kamera Açıldı' : '📷 Kamera Kapatıldı'}: ${üye}`).setColor(newState.selfVideo ? '#2ecc71' : '#e74c3c').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         }
         if (oldState.serverMute !== newState.serverMute) {
             const embed = new EmbedBuilder().setDescription(`${newState.serverMute ? '<:Ses:1505164439505342484> Yetkili Susturuldu' : '<:Ses:1505164439505342484> Yetkili Susturması Kaldırıldı'}: ${üye}`).setColor(newState.serverMute ? '#e74c3c' : '#2ecc71').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         }
         if (oldState.selfMute !== newState.selfMute) {
             const embed = new EmbedBuilder().setDescription(`${newState.selfMute ? '<:Ses:1505164439505342484> Mikrofon Kapatıldı' : '<:Ses:1505164439505342484> Mikrofon Açıldı'}: ${üye}`).setColor(newState.selfMute ? '#e74c3c' : '#2ecc71').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         }
         if (oldState.selfDeaf !== newState.selfDeaf) {
             const embed = new EmbedBuilder().setDescription(`${newState.selfDeaf ? '<:music:1505171382483550258> Kulaklıklar Kapatıldı' : '<:music:1505171382483550258> Kulaklıklar Açıldı'}: ${üye}`).setColor(newState.selfDeaf ? '#e74c3c' : '#2ecc71').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         }
         if (oldState.streaming !== newState.streaming) {
             const embed = new EmbedBuilder().setDescription(`${newState.streaming ? '🖥️ Ekran Paylaşımı Başlatıldı' : '🖥️ Ekran Paylaşımı Durduruldu'}: ${üye}`).setColor(newState.streaming ? '#9b59b6' : '#95a5a6').setTimestamp();
-            logChan.send({ embeds: [embed] }).catch(() => {});
+            guvenliLogGonder(logChan, { embeds: [embed] });
         }
     });
 
@@ -725,7 +758,7 @@ module.exports = (client) => {
                     .setDescription(`**${yapan}** son 10 saniyede 3 üye banladı. Bu işlem otomatik olarak geri alınmadı; sunucu yöneticisinin incelemesi gerekiyor.`)
                     .setColor('#f39c12')
                     .setTimestamp();
-                await logChan.send({ embeds: [panikEmbed] }).catch(() => {});
+                await guvenliLogGonder(logChan, { embeds: [panikEmbed] });
             }
         }
 
@@ -738,6 +771,10 @@ module.exports = (client) => {
                 { name: '<:Paper:1505146388596391977> Sebep', value: `\`${sebep}\`` }
             )
             .setThumbnail(ban.user.displayAvatarURL({ dynamic: true })).setColor('#960018').setTimestamp();
-        logChan.send({ embeds: [embed] }).catch(() => {});
+        guvenliLogGonder(logChan, { embeds: [embed] });
     });
 };
+
+module.exports.guvenliLogGonder = guvenliLogGonder;
+module.exports.zamanAsimiUygula = zamanAsimiUygula;
+module.exports._logUyariSifirla = () => logUyariZamani.clear();
