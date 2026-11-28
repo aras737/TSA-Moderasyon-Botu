@@ -12,6 +12,7 @@ const path = require('node:path');
 const express = require('express');
 const { sendOwnerStartupNotice } = require('./utils/owner-notice');
 const { isHandledElsewhere } = require('./utils/interaction-registry');
+const { buildHealthPayload, buildReadyPayload, isHealthAuthorized } = require('./utils/health');
 const { loadApplicationEmojis, replaceLegacyEmojis, emojiData, FALLBACKS, emoji } = require('./utils/emojis');
 
 require('dotenv').config();
@@ -142,33 +143,29 @@ app.get('/', (_req, res) => {
 });
 
 // Liveness: HTTP process ayakta mı? Render sağlık kontrolü bu endpoint'i kullanır.
-app.get('/health', (_req, res) => {
-    const ready = client.isReady();
-    res.status(200).json({
-        ok: true,
-        process: 'alive',
-        discord: ready ? 'ready' : 'connecting',
-        bot: ready ? client.user.tag : null,
-        commands: slashCommands.length,
+// Ayrıntılar (bot adı, sunucu/bellek bilgisi) yalnızca HEALTH_TOKEN + X-Health-Token ile gelir.
+function healthSnapshot(req) {
+    return {
+        ready: client.isReady(),
+        botTag: client.isReady() ? client.user.tag : null,
+        commandCount: slashCommands.length,
         commandsRegistered,
-        guilds: client.guilds.cache.size,
-        shards: client.ws.shards.size,
+        guildCount: client.guilds.cache.size,
+        shardCount: client.ws.shards.size,
         memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
-        uptimeSeconds: Math.floor(process.uptime())
-    });
+        uptimeSeconds: Math.floor(process.uptime()),
+        detailed: isHealthAuthorized(req.get('x-health-token'), process.env.HEALTH_TOKEN)
+    };
+}
+
+app.get('/health', (req, res) => {
+    res.status(200).json(buildHealthPayload(healthSnapshot(req)));
 });
 
 // Readiness: Discord bağlantısı hazır değilse 503 döndürür.
-app.get('/ready', (_req, res) => {
-    const ready = client.isReady();
-    res.status(ready ? 200 : 503).json({
-        ok: ready,
-        status: ready ? 'ready' : 'connecting',
-        bot: ready ? client.user.tag : null,
-        commands: slashCommands.length,
-        commandsRegistered,
-        guilds: client.guilds.cache.size
-    });
+app.get('/ready', (req, res) => {
+    const snapshot = healthSnapshot(req);
+    res.status(snapshot.ready ? 200 : 503).json(buildReadyPayload(snapshot));
 });
 
 const server = app.listen(PORT, '0.0.0.0', () => {

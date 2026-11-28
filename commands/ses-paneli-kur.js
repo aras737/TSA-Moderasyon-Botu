@@ -159,7 +159,9 @@ function registerSesPanelEvents(client) {
                     } catch (error) {
                         console.error(error);
                         if (yeniSesKanali) {
-                            await yeniSesKanali.delete('TMF ses odası kurulumu tamamlanamadı').catch(() => {});
+                            await yeniSesKanali.delete('TMF ses odası kurulumu tamamlanamadı').catch(deleteError => {
+                                console.warn(`[SES-PANELI] Ses odası geri alınırken kanal silinemedi (${yeniSesKanali.id}): ${deleteError?.message || deleteError}`);
+                            });
                             Storage.delete(`tempVoiceOwner:${yeniSesKanali.id}`);
                         }
                         await inter.editReply({ content: `${basarisizEmoji} Oda oluşturulurken teknik bir hata meydana geldi!` });

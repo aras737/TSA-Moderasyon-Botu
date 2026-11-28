@@ -15,6 +15,7 @@ Kod, `DATA_DIR` tanımlandığında JSON verisini bu dizinde saklar. Disk ekleme
 
 - `BOT_OWNER_ID`: Bot sahibinin sayısal Discord kullanıcı ID'si. Açılış bildirimleri ve `/tamyasakla` onay DM'leri bu hesaba gönderilir. Boş veya geçersizse ilgili özellik güvenli biçimde atlanır.
 - `/tamyasakla`: Sunucu yöneticileri talep oluşturabilir; küresel ban yalnızca `BOT_OWNER_ID` hesabı DM üzerinden onay verirse uygulanır. Süresi dolan talepler açılışta ve yeni talep oluşturulurken temizlenir. Bekleyen talepler `Storage` içinde tutulur.
+- `HEALTH_TOKEN` (isteğe bağlı): `/health` ve `/ready` herkese açık olarak yalnızca `ok`/`process`/`discord` (ve `status`) döner. Bot adı, sunucu sayısı, komut sayısı, bellek ve uptime gibi ayrıntıları görmek için bu değişkeni tanımlayıp istekte `X-Health-Token` başlığıyla gönderin (örn. `curl -H "X-Health-Token: <token>" https://<servis>/health`). Değişken yoksa ayrıntılı görünüm kapalıdır; Render sağlık kontrolü etkilenmez.
 - Anti-Raid'i açmadan önce bot rolünü, sunucudaki saldırı amaçlı kullanılabilecek yüksek yetkili rollerin üzerine taşı. `/koruma durum` eksik izinleri, rol sıralaması sorunlarını ve bloke olmuş kurtarma yedeğini gösterir.
 - Anti-Raid, 1 saniye içinde aynı kullanıcıdan 5 korunan denetim işlemi algılandığında müdahale eder. Sunucu sahibine karşı botlar işlem yapamaz; bot rolünün üzerindeki roller de Discord hiyerarşisi nedeniyle yönetilemez.
 - `/sureli-duyuru` komutu kaldırılmıştır. Yeniden dağıtım ve bot yeniden başlatıldığında zamanlayıcı gerektiren bir duyuru hizmeti çalışmaz.
