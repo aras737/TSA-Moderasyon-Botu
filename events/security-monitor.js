@@ -186,6 +186,7 @@ async function inspectChannelUpdate(oldChannel, newChannel) {
     const entry = await findAuditEntry(
         guild,
         [AuditLogEvent.ChannelOverwriteUpdate],
+        null,
         newChannel.id
     );
     await reportPermissionChange(
