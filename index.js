@@ -12,6 +12,7 @@ const path = require('node:path');
 const express = require('express');
 const { sendOwnerStartupNotice } = require('./utils/owner-notice');
 const { loadApplicationEmojis, replaceLegacyEmojis, emojiData, FALLBACKS } = require('./utils/emojis');
+const { resolveInteractionGuild } = require('./utils/interaction-guild');
 
 require('dotenv').config();
 
@@ -296,8 +297,21 @@ client.on('interactionCreate', async interaction => {
                 return sendInteractionError(interaction, '❌ Bu komut botun mevcut sürümünde bulunamadı. Biraz sonra tekrar dene.');
             }
 
-            if (!interaction.inGuild()) {
+            if (!interaction.inGuild() || !interaction.guildId) {
                 return sendInteractionError(interaction, '⛔ Bu komut yalnızca bir Discord sunucusunda kullanılabilir.');
+            }
+
+            // Guild verisi interaction anında cache'de olmayabilir; guild kullanan
+            // tüm slash komutları çalışmadan önce sunucu bağlamını tamamla.
+            let guild;
+            try {
+                guild = await resolveInteractionGuild(interaction);
+            } catch (error) {
+                console.error(`[GUILD-CONTEXT] /${interaction.commandName} sunucusu yüklenemedi:`, error);
+                return sendInteractionError(interaction, '⛔ Sunucu bilgisi şu anda doğrulanamadı. Biraz sonra tekrar dene.');
+            }
+            if (!guild) {
+                return sendInteractionError(interaction, '⛔ Sunucu bilgisi doğrulanamadı. Botun sunucu erişimini kontrol et.');
             }
 
             if (Array.isArray(command.requiredPerms) && command.requiredPerms.length > 0) {
