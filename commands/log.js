@@ -30,6 +30,9 @@ module.exports = {
 
         if (subcommand === 'kanali-ayarla') {
             const channel = interaction.options.getChannel('kanal', true);
+            if (channel.guildId !== interaction.guildId || channel.type !== ChannelType.GuildText) {
+                return interaction.editReply({ content: '⛔ Aynı sunucuya ait geçerli bir metin kanalı seçmelisin.' });
+            }
             const botMember = interaction.guild.members.me || await interaction.guild.members.fetchMe().catch(() => null);
             const permissions = botMember ? channel.permissionsFor(botMember) : null;
 
