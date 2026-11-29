@@ -17,7 +17,8 @@ const COLLECTOR_CUSTOM_IDS = new Set([
 function isCollectorManagedComponent(interaction) {
     const customId = interaction?.customId;
     if (typeof customId !== 'string') return false;
-    return COLLECTOR_CUSTOM_IDS.has(customId) ||
+    return customId.startsWith('antibot_') ||
+        COLLECTOR_CUSTOM_IDS.has(customId) ||
         customId.startsWith('tsa_ses_olustur_') ||
         customId.startsWith('tsa_oda_sil_');
 }
