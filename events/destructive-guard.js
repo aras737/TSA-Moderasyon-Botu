@@ -209,7 +209,7 @@ module.exports = function registerDestructiveGuard(client) {
     }
 
     // Webhook güncellemesi tek başına yeterli kanıt değildir; yalnızca sahibine uyarı üretir.
-    client.on('webhookUpdate', async channel => {
+    client.on('webhooksUpdate', async channel => {
         if (!channel?.guild || !isGuardEnabled(channel.guild.id)) return;
         try {
             const logs = await channel.guild.fetchAuditLogs({
