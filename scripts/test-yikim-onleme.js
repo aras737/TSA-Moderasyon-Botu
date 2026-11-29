@@ -459,6 +459,68 @@ function scenario({ executorRoles, hasExecutor = true, executorIsBot = false, ex
     }
   });
 
+  // ---------- ikinci şans (diğer koruma katmanlarıyla koordinasyon) ----------
+  const gated = () => {
+    const gates = [];
+    return { gates, sleep: () => new Promise(resolve => gates.push(resolve)), open: () => gates.splice(0).forEach(r => r()) };
+  };
+
+  await test('başka katman saldırganı banlayıp "bloke" diye geri yüklemeyi atlarsa, ikinci şans bir kez geri yükler', async () => {
+    const g = gated();
+    const s = scenario({ depsOverride: { sleep: g.sleep, secondChanceDelayMs: 30000 } });
+    for (let i = 0; i < 4; i++) { s.tick(2000); await s.send(s.entry(AuditLogEvent.ChannelDelete)); }
+
+    // Diğer katman (örn. antinuke eşiği 5): saldırganı banlar; yedek donuk olduğu için kendisi geri yüklemez.
+    assert.equal(ayarGetir(s.guildId, 'guardYedekBloke', false), true);
+    s.guild.members.fetch = async () => { throw new Error('Unknown Member'); };
+    for (const c of s.channelsList.slice(0, 5)) s.guild.channels.cache.delete(c.id);
+
+    g.open();
+    await Promise.all([...s.instance.pendingTasks]);
+
+    assert.deepEqual(s.calls.map(c => c[0]), ['restore']);
+    assert.match(s.restoreCalls[0], /ikinci şans/);
+    assert.ok(s.logSends.some(p => /YIKIM SONRASI GERİ YÜKLEME/.test(p.embeds[0].data.title)));
+  });
+
+  await test('ikinci şans: bilinçli temizlik yapan yönetici hâlâ sunucudaysa kanallar GERİ GELMEZ', async () => {
+    const g = gated();
+    const s = scenario({ depsOverride: { sleep: g.sleep, secondChanceDelayMs: 30000 } });
+    for (let i = 0; i < 4; i++) { s.tick(2000); await s.send(s.entry(AuditLogEvent.ChannelDelete)); }
+    for (const c of s.channelsList.slice(0, 5)) s.guild.channels.cache.delete(c.id); // yönetici 5 kanalı bilerek sildi
+
+    g.open();
+    await Promise.all([...s.instance.pendingTasks]);
+    assert.equal(s.calls.length, 0);
+    assert.equal(s.restoreCalls.length, 0);
+  });
+
+  await test('ikinci şans: diğer katman zaten geri yüklediyse (yapı sağlıklı) tekrar geri yüklemez', async () => {
+    const g = gated();
+    const s = scenario({ depsOverride: { sleep: g.sleep, secondChanceDelayMs: 30000 } });
+    for (let i = 0; i < 4; i++) { s.tick(2000); await s.send(s.entry(AuditLogEvent.ChannelDelete)); }
+    s.guild.members.fetch = async () => { throw new Error('Unknown Member'); }; // banlandı
+    // yapı eksilmedi/diğer katman geri yükledi: tüm kanallar yerinde
+
+    g.open();
+    await Promise.all([...s.instance.pendingTasks]);
+    assert.equal(s.calls.length, 0);
+  });
+
+  await test('ikinci şans: saldırı kademesinde yapan başka katmanca gitmişse de çalışır, aynı sunucuda tekrar spamlamaz', async () => {
+    const g = gated();
+    const s = scenario({
+      hasExecutor: false,
+      depsOverride: { sleep: g.sleep, secondChanceDelayMs: 30000 }
+    });
+    for (const c of s.channelsList.slice(0, 6)) s.guild.channels.cache.delete(c.id);
+    for (let i = 0; i < 12; i++) { s.tick(1500); await s.send(s.entry(AuditLogEvent.ChannelDelete)); }
+
+    g.open();
+    await Promise.all([...s.instance.pendingTasks]);
+    assert.equal(s.calls.filter(c => c[0] === 'restore').length, 1, 'tek geri yükleme');
+  });
+
   // ---------- kablolama ----------
   await test('index.js: yikim-onleme.js, korumasistemleri.js\'ten ÖNCE yüklenir; korumasistemleri.js\'e kod bağımlılığı yok', () => {
     const idx = fs.readFileSync(path.join(__dirname, '../index.js'), 'utf8');

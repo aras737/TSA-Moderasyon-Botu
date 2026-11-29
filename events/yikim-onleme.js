@@ -35,6 +35,8 @@ const ARCHIVE_LIMIT = 3;
 const QUARANTINE_LOG_LIMIT = 20;
 const ACTION_DELAY_MS = 3000;
 const RELEASE_CHECK_MS = 5 * 60 * 1000;
+const SECOND_CHANCE_DELAY_MS = 30 * 1000;
+const RESTORE_COOLDOWN_MS = 10 * 60 * 1000;
 
 // Yıkıcı işlemler (ağırlık 1).
 const DESTRUCTIVE = new Map([
@@ -217,6 +219,7 @@ function olustur(client, deps = {}) {
   const now = deps.now || (() => Date.now());
   const sleep = deps.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
   const actionDelayMs = deps.actionDelayMs ?? ACTION_DELAY_MS;
+  const secondChanceDelayMs = deps.secondChanceDelayMs ?? SECOND_CHANCE_DELAY_MS;
   const getRestore = () => deps.yedektenGeriYukle || require('../services/sunucuYedek').yedektenGeriYukle;
 
   const tracker = createTracker();
@@ -227,6 +230,9 @@ function olustur(client, deps = {}) {
   const lastActivityAt = new Map(); // guildId -> ms
   const botWeakSignature = new Map(); // guildId -> imza
   const botWeakAlertAt = new Map();
+  const lastRestoreAt = new Map();
+  const secondChanceAt = new Map();
+  const pendingTasks = new Set(); // test ve kapanış için bekleyen ikinci-şans görevleri
 
   const guardOpen = guildId => ayarGetir(guildId, 'guardAktif', false) === true;
   const trustedId = () => (process.env.BOT_OWNER_ID || '').trim();
@@ -449,6 +455,68 @@ function olustur(client, deps = {}) {
     }
   }
 
+
+  // Geri yüklemeyi tek yerden çalıştırır (aynı sunucuda eşzamanlı çift çalışmayı ve sık tekrarı engeller).
+  async function runRestore(guild, reason) {
+    if (actingGuilds.has(guild.id)) return { skipped: 'meşgul' };
+    if (!cooldownOk(lastRestoreAt, guild.id, RESTORE_COOLDOWN_MS)) return { skipped: 'yakın zamanda yapıldı' };
+
+    actingGuilds.add(guild.id);
+    try {
+      const restore = await getRestore()(guild, reason);
+      return {
+        text: restore?.calisti
+          ? `Dondurulmuş yedekten ${restore.roller} rol, ${restore.kanallar} kanal geri yüklendi.`
+          : `Geri yükleme yapılamadı${restore?.hata ? ` (${restore.hata})` : ''}.`
+      };
+    } catch (error) {
+      console.warn(`[YIKIM-ONLEME] Geri yükleme başarısız (${guild.id}): ${error?.message || error}`);
+      return { text: 'Geri yükleme başarısız oldu; log\'lara bak.' };
+    } finally {
+      actingGuilds.delete(guild.id);
+    }
+  }
+
+  // Saldırgan başka bir katman (korumasistemleri/antinuke/destructive-guard) tarafından zaten etkisizleştirildiyse
+  // ve yapı hâlâ eksikse, o katmanlar işini bitirdikten sonra bir kez geri yüklemeyi dene. Dondurulmuş yedek
+  // bazı katmanlarda "bloke" sayılıp geri yükleme atlanabildiği için bu, boşlukta kalmayı önler.
+  function scheduleSecondChance(guild, executorId, { onlyIfGone = false } = {}) {
+    const task = (async () => {
+      await sleep(secondChanceDelayMs);
+
+      // Şüpheli kademede yalnızca yapan sunucudan GİTTİYSE (başka katman banladı/attı) geri yükle;
+      // hâlâ sunucudaki bir yönetici bilinçli temizlik yapıyor olabilir, kanalları geri getirme.
+      if (onlyIfGone) {
+        const stillThere = await guild.members.fetch(executorId).catch(() => null);
+        if (stillThere) return;
+      }
+
+      const backup = ayarGetir(guild.id, 'sunucuYedek', null);
+      if (!backup) return;
+
+      const health = healthRatio(backup, guild);
+      if (health.min >= HEALTHY_RATIO) return; // diğer katman zaten geri yükledi
+
+      const result = await runRestore(guild, 'TMF Yıkım Önleme: ikinci şans geri yükleme');
+      if (!result.text) return;
+
+      const embed = new EmbedBuilder()
+        .setTitle('♻️ TMF | YIKIM SONRASI GERİ YÜKLEME')
+        .setDescription(
+          `**Yapan:** <@${executorId}> başka bir koruma katmanı tarafından etkisizleştirilmişti, yapı hâlâ yedekten eksikti ` +
+          `(kanal %${Math.round(health.channels * 100)}, rol %${Math.round(health.roles * 100)}).\n**Sonuç:** ${result.text}`
+        )
+        .setColor('#2ecc71')
+        .setFooter({ text: guild.name || 'TMF' })
+        .setTimestamp(new Date(now()));
+      await notify(guild, embed, { pingAdmins: false });
+    })()
+      .catch(error => console.warn(`[YIKIM-ONLEME] İkinci şans geri yükleme hatası (${guild.id}): ${error?.message || error}`))
+      .finally(() => pendingTasks.delete(task));
+    pendingTasks.add(task);
+    return task;
+  }
+
   async function handleTier(guild, executorId, tier, counts, label) {
     const freeze = freezeBackup(guild.id, `${tier}:${label}`);
     const backup = ayarGetir(guild.id, 'sunucuYedek', null);
@@ -458,25 +526,21 @@ function olustur(client, deps = {}) {
     let restoreText = null;
 
     if (tier === 'attack' && !actingGuilds.has(guild.id) && cooldownOk(lastActionAt, guild.id, ACTION_COOLDOWN_MS)) {
-      actingGuilds.add(guild.id);
-      try {
-        const result = await intervene(guild, executorId);
-        action = result.action;
+      const result = await intervene(guild, executorId);
+      action = result.action;
 
-        if (result.neutralized) {
-          try {
-            const restore = await getRestore()(guild, 'TMF Yıkım Önleme: saldırı sonrası geri yükleme');
-            restoreText = restore?.calisti
-              ? `Dondurulmuş yedekten ${restore.roller} rol, ${restore.kanallar} kanal geri yüklendi.`
-              : `Geri yükleme yapılamadı${restore?.hata ? ` (${restore.hata})` : ''}.`;
-          } catch (error) {
-            console.warn(`[YIKIM-ONLEME] Geri yükleme başarısız (${guild.id}): ${error?.message || error}`);
-            restoreText = 'Geri yükleme başarısız oldu; log\'lara bak.';
-          }
-        }
-      } finally {
-        actingGuilds.delete(guild.id);
+      if (result.neutralized) {
+        const restore = await runRestore(guild, 'TMF Yıkım Önleme: saldırı sonrası geri yükleme');
+        restoreText = restore.text || null;
+      } else if (result.alreadyGone) {
+        scheduleSecondChance(guild, executorId);
+        restoreText = `Diğer koruma katmanları işini bitirdikten ${Math.round(secondChanceDelayMs / 1000)} sn sonra yapı hâlâ eksikse geri yükleme denenecek.`;
       }
+    }
+
+    if (tier === 'suspect' && !isTrusted(guild, executorId) &&
+        cooldownOk(secondChanceAt, `${guild.id}:${executorId}`, ACTION_COOLDOWN_MS)) {
+      scheduleSecondChance(guild, executorId, { onlyIfGone: true });
     }
 
     if (cooldownOk(alertAt, `${guild.id}:${tier}`, ALERT_COOLDOWN_MS)) {
@@ -636,7 +700,7 @@ function olustur(client, deps = {}) {
     return interval;
   }
 
-  return { start, onAuditEntry, startupScan, periodic, checkRelease, freezeBackup, checkBotWeakness, tracker };
+  return { start, onAuditEntry, startupScan, periodic, checkRelease, freezeBackup, checkBotWeakness, tracker, pendingTasks };
 }
 
 function register(client) {
