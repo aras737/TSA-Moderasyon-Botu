@@ -79,13 +79,15 @@ function loadCommands() {
 function loadEvents() {
     // Aynı Discord olaylarını iki kez çalıştıran eski modüller bilerek yüklenmez.
     // Anti-Raid modülünün içeriği ve davranışı bu düzenlemede değiştirilmemiştir.
+    // antinuke.js bilinçli olarak korumasistemleri.js'ten SONRA yüklenir: hızlı
+    // patlatmalarda (5 işlem/1 sn) Anti-Raid guard'ı önce tetiklenir ve Anti-Nuke
+    // modülü müdahaleyi guard'a devredebilsin.
     const eventModules = [
         'antibot.js',
         'gelismislog.js',
         'giriscikis.js',
-        // Açılış taraması, korumasistemleri.js'in ilk yedeğinden ÖNCE çalışmalı (yükleme sırası önemli).
-        'yikim-onleme.js',
-        'korumasistemleri.js'
+        'korumasistemleri.js',
+        'antinuke.js'
     ];
     const eventsPath = path.join(__dirname, 'events');
 
