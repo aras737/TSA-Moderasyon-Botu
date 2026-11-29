@@ -8,6 +8,25 @@ const {
 } = require('discord.js');
 const { ayarKaydet, ayarGetir } = require('../utils/db');
 const { yedekAl } = require('../services/sunucuYedek');
+const antinukeModul = require('../events/antinuke');
+
+// Güvenlik durumu değiştiğinde (guard/Anti-Nuke kapatma dahil) sunucu sahibine DM gönder.
+// Sustu kapatma saldırısını (önce guard'ı kapat, sonra patlat) görünür kılar.
+async function sunucuSahibineGuvenceBildirimi(guild, baslik, aciklama) {
+    try {
+        const owner = await guild.fetchOwner();
+        if (!owner) return;
+        const embed = new EmbedBuilder()
+            .setTitle(baslik)
+            .setDescription(aciklama)
+            .setColor('#e67e22')
+            .setTimestamp();
+        await owner.send({ embeds: [embed] });
+    } catch (error) {
+        // Sahibin DM'i kapalı olabilir; sessiz geç, komut akışını etkilemesin.
+        console.warn('[KORUMA] Sunucu sahibine güvenlik bildirimi gönderilemedi:', error.message);
+    }
+}
 
 function getThreatRolesAboveBot(guild, botMember) {
     if (!botMember) return [];
@@ -102,7 +121,37 @@ module.exports = {
                         .addChannelTypes(ChannelType.GuildText)
                         .setRequired(true)))
         .addSubcommand(subcommand =>
-            subcommand.setName('giris-cikis-kapat').setDescription('Üye giriş-çıkış loglarını kapatır.')),
+            subcommand.setName('giris-cikis-kapat').setDescription('Üye giriş-çıkış loglarını kapatır.'))
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName('antinuke')
+                .setDescription('Anti-Nuke yavaş patlatma korumasını açar veya kapatır.')
+                .addBooleanOption(option =>
+                    option.setName('aktif').setDescription('Anti-Nuke aktif olsun mu?').setRequired(true)))
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName('antinuke-esik')
+                .setDescription('Anti-Nuke eşiğini ayarlar: 60 saniyedeki yıkıcı işlem sınırı.')
+                .addIntegerOption(option =>
+                    option.setName('adet')
+                        .setDescription('5-50 arası işlem sınırı (varsayılan 10)')
+                        .setMinValue(5)
+                        .setMaxValue(50)
+                        .setRequired(true)))
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName('antinuke-guvenli-ekle')
+                .setDescription('Anti-Nuke güvenli listesine kullanıcı ekler (toplu bakım yapabilir).')
+                .addUserOption(option =>
+                    option.setName('kullanici').setDescription('Güvenli listeye eklenecek kullanıcı').setRequired(true)))
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName('antinuke-guvenli-cikar')
+                .setDescription('Anti-Nuke güvenli listesinden kullanıcı çıkarır.')
+                .addUserOption(option =>
+                    option.setName('kullanici').setDescription('Çıkarılacak kullanıcı').setRequired(true)))
+        .addSubcommand(subcommand =>
+            subcommand.setName('antinuke-guvenli-liste').setDescription('Anti-Nuke güvenli listesini gösterir.')),
 
     async execute(interaction) {
         const guildId = interaction.guild.id;
@@ -120,6 +169,9 @@ module.exports = {
             const caps = ayarGetir(guildId, 'capsEngelDurum', false) === true;
             const girisCikis = ayarGetir(guildId, 'girisCikisDurum', false) === true;
             const channelId = ayarGetir(guildId, 'girisCikisKanal', null);
+            const antinukeDurum = antinukeModul.antinukeAktifMi(guildId);
+            const antinukeEsik = antinukeModul.esikGetir(guildId);
+            const antinukeListe = antinukeModul.guvenliListeGetir(guildId);
 
             const botMember = interaction.guild.members.me ||
                 await interaction.guild.members.fetchMe().catch(() => null);
@@ -164,6 +216,8 @@ module.exports = {
                             inline: false
                         }]
                         : []),
+                    { name: '📌 Anti-Nuke', value: antinukeDurum ? '✅ Açık (eşik: 60 sn / ' + antinukeEsik + ' işlem)' : '⛔ Kapalı', inline: true },
+                    { name: '📌 Anti-Nuke Güvenli Liste', value: antinukeListe.length ? antinukeListe.length + ' kullanıcı' : 'Boş', inline: true },
                     { name: '📌 Küfür Filtresi', value: kufur ? '✅ Açık' : '⛔ Kapalı', inline: true },
                     { name: '📌 Spam Koruması', value: spam ? '✅ Açık' : '⛔ Kapalı', inline: true },
                     { name: '📌 Toplu Etiket', value: mention ? '✅ Açık' : '⛔ Kapalı', inline: true },
@@ -264,9 +318,87 @@ module.exports = {
             }
 
             ayarKaydet(guildId, 'guardAktif', false);
+            void sunucuSahibineGuvenceBildirimi(
+                interaction.guild,
+                '⚠️ TMF | Anti-Raid Guard kapatıldı',
+                '**Kullanan:** <@' + interaction.user.id + '> (`' + interaction.user.id + '`)\n' +
+                '**Zaman:** <t:' + Math.floor(Date.now() / 1000) + ':F>\n\n' +
+                'Bu sunucuda TMF Anti-Raid Guard **kapatıldı**. Siz kapatmadıysanız sunucuda yetkili hesabınızı gözden geçirin. ' +
+                'Yeniden açmak için: `/koruma guard aktif:True`'
+            );
             return interaction.reply({
-                content: '⛔ TMF Anti-Raid Guard bu sunucuda devre dışı bırakıldı.',
+                content: '⛔ TMF Anti-Raid Guard bu sunucuda devre dışı bırakıldı. Sunucu sahibi bilgilendirildi.',
                 flags: MessageFlags.Ephemeral
+            });
+        }
+
+        if (subcommand === 'antinuke') {
+            const enabled = interaction.options.getBoolean('aktif', true);
+            antinukeModul.antinukeAyarla(guildId, enabled);
+
+            if (!enabled) {
+                void sunucuSahibineGuvenceBildirimi(
+                    interaction.guild,
+                    '⚠️ TMF | Anti-Nuke koruması kapatıldı',
+                    '**Kullanan:** <@' + interaction.user.id + '> (`' + interaction.user.id + '`)\n' +
+                    '**Zaman:** <t:' + Math.floor(Date.now() / 1000) + ':F>\n\n' +
+                    'Yavaş patlatma ve yetki yükseltme koruması **kapalı**. Siz kapatmadıysanız yetkili hesaplarınızı gözden geçirin. ' +
+                    'Yeniden açmak için: `/koruma antinuke aktif:True`'
+                );
+            }
+
+            const esik = antinukeModul.esikGetir(guildId);
+            return interaction.reply({
+                content: enabled
+                    ? '✅ Anti-Nuke koruması etkinleştirildi. Eşik: 60 saniyede ' + esik + ' yıkıcı işlem. Yetkili yöneticilerinizi `/koruma antinuke-guvenli-ekle` ile güvenli listeye ekleyin.'
+                    : '⛔ Anti-Nuke koruması devre dışı bırakıldı. Sunucu sahibi bilgilendirildi.',
+                flags: MessageFlags.Ephemeral
+            });
+        }
+
+        if (subcommand === 'antinuke-esik') {
+            const adet = interaction.options.getInteger('adet', true);
+            const uygulanan = antinukeModul.esikAyarla(guildId, adet);
+            return interaction.reply({
+                content: '✅ Anti-Nuke eşiği güncellendi: 60 saniyede **' + uygulanan + '** yıkıcı işlem.',
+                flags: MessageFlags.Ephemeral
+            });
+        }
+
+        if (subcommand === 'antinuke-guvenli-ekle') {
+            const kullanici = interaction.options.getUser('kullanici', true);
+            const sonuc = antinukeModul.guvenliListeyeEkle(guildId, kullanici.id);
+            if (!sonuc.basarili) {
+                return interaction.reply({ content: '⚠️ ' + sonuc.sebep, flags: MessageFlags.Ephemeral });
+            }
+            return interaction.reply({
+                content: '✅ <@' + kullanici.id + '> Anti-Nuke güvenli listesine eklendi (toplam ' + sonuc.liste.length + ' kullanıcı). Bu kullanıcıya artık Anti-Nuke müdahalesi uygulanmaz.',
+                flags: MessageFlags.Ephemeral
+            });
+        }
+
+        if (subcommand === 'antinuke-guvenli-cikar') {
+            const kullanici = interaction.options.getUser('kullanici', true);
+            const sonuc = antinukeModul.guvenliListedenCikar(guildId, kullanici.id);
+            if (!sonuc.basarili) {
+                return interaction.reply({ content: '⚠️ ' + sonuc.sebep, flags: MessageFlags.Ephemeral });
+            }
+            return interaction.reply({
+                content: '✅ <@' + kullanici.id + '> Anti-Nuke güvenli listesinden çıkarıldı.',
+                flags: MessageFlags.Ephemeral
+            });
+        }
+
+        if (subcommand === 'antinuke-guvenli-liste') {
+            const liste = antinukeModul.guvenliListeGetir(guildId);
+            if (!liste.length) {
+                return interaction.reply({ content: '📋 Anti-Nuke güvenli listesi boş. Yetkili yöneticilerinizi `/koruma antinuke-guvenli-ekle` ile ekleyin.', flags: MessageFlags.Ephemeral });
+            }
+            const satirlar = liste.map((id, i) => (i + 1) + '. <@' + id + '> (`' + id + '`)').join('\n');
+            return interaction.reply({
+                content: '📋 **Anti-Nuke güvenli listesi (' + liste.length + ' kullanıcı):**\n' + satirlar,
+                flags: MessageFlags.Ephemeral,
+                allowedMentions: { parse: [] }
             });
         }
 
