@@ -114,18 +114,20 @@ module.exports = client => {
 
             const embed = new EmbedBuilder()
                 .setTitle('🛡️ TMF | Bot Güvenlik Kararı')
-                .setDescription(
-                    `Sunucuya yeni bir bot eklendi. Bu botun sunucuda kalmasına izin verilsin mi?\\n\\n` +
-                    `**Bot:** ${member.user.tag} (` + '`' + `${member.id}` + '`' + `)\\n` +
-                    `**Davet eden:** ${inviter ? `${inviter.tag || inviter.username} (` + '`' + `${inviter.id}` + '`' + `) : 'Denetim kaydından doğrulanamadı'}\\n\\n` +
-                    (wasKicked
+                .setDescription([
+                    'Sunucuya yeni bir bot eklendi. Bu botun sunucuda kalmasına izin verilsin mi?',
+                    '',
+                    `**Bot:** ${member.user.tag} (${member.id})`,
+                    `**Davet eden:** ${inviter ? `${inviter.tag || inviter.username} (${inviter.id})` : 'Denetim kaydından doğrulanamadı'}`,
+                    '',
+                    wasKicked
                         ? 'Bot, karar verilene kadar sunucudan çıkarıldı. Onaylarsan yeniden davet etmen gerekir.'
                         : addedByOwner
                             ? 'Botu sunucu sahibi ekledi; karar verilene kadar sunucuda kalıyor.'
                             : inviter
                                 ? 'Bot henüz çıkarılamadı. Reddet seçeneği botu yasaklamayı dener.'
-                                : 'Davet eden doğrulanamadı. Yanlış kişiye işlem yapmadan kararını bekliyoruz.')
-
+                                : 'Davet eden doğrulanamadı. Yanlış kişiye işlem yapmadan kararını bekliyoruz.'
+                ].join('\\n'))
                 )
                 .setColor('#f1c40f')
                 .setTimestamp();
