@@ -47,10 +47,41 @@ module.exports = client => {
 
     async function logMessage(guild, content) {
         const channel = await getLogChannel(guild);
-        if (!channel) return;
-        await channel.send({ content, allowedMentions: { parse: [] } }).catch(error => {
+        if (!channel) {
+            console.warn(`[ANTI-BOT] ${guild.id} için logKanal ayarlanmamış; mesaj gönderilemedi.`);
+            return false;
+        }
+        try {
+            await channel.send({ content, allowedMentions: { parse: [] } });
+            return true;
+        } catch (error) {
             console.error('Anti-bot log gönderilemedi:', error.message);
-        });
+            return false;
+        }
+    }
+
+    async function sendDecisionPanel(guild, owner, embed, row) {
+        const channel = await getLogChannel(guild);
+        if (channel) {
+            try {
+                await channel.send({ embeds: [embed], components: [row] });
+                console.log(`[ANTI-BOT] ${guild.id} bot karar paneli #${channel.id} kanalına gönderildi.`);
+                return true;
+            } catch (error) {
+                console.error('[ANTI-BOT] Log kanalına karar paneli gönderilemedi:', error.message);
+            }
+        }
+
+        try {
+            await owner.send({ embeds: [embed], components: [row] });
+            console.log(`[ANTI-BOT] ${guild.id} bot karar paneli sunucu sahibine DM gönderildi.`);
+            return true;
+        } catch (error) {
+            console.error('[ANTI-BOT] Sunucu sahibine karar paneli DM gönderilemedi:', error.message);
+        }
+
+        console.error(`[ANTI-BOT] ${guild.id} için karar paneli hiçbir kanala gönderilemedi.`);
+        return false;
     }
 
     client.on('guildMemberAdd', async member => {
@@ -67,25 +98,16 @@ module.exports = client => {
 
             const inviter = await getBotAdder(guild, member.id);
 
-            // Audit log henüz oluşmadıysa yanlış kişiyi suçlamamak için otomatik atma yapma.
-            if (!inviter) {
-                await logMessage(
-                    guild,
-                    `⚠️ TMF Anti-Bot: ${member.user.tag} (${member.id}) sunucuya eklendi ancak davet eden denetim kaydından doğrulanamadı. Otomatik işlem uygulanmadı.`
-                );
-                return;
-            }
-
-            // Sunucu sahibinin eklediği botları otomatik engelleme.
-            if (inviter.id === guild.ownerId) return;
-
             const owner = await guild.fetchOwner().catch(() => null);
             if (!owner) {
                 await logMessage(guild, `⚠️ TMF Anti-Bot: Sunucu sahibi bulunamadığı için ${member.user.tag} hakkında karar paneli gönderilemedi.`);
                 return;
             }
 
-            const wasKicked = member.kickable;
+            // Sunucu sahibinin eklediği botlar da açık onay paneli üretir.
+            // Audit log bulunamazsa sessiz kalma; yanlış kişiyi suçlamadan sahibine sor.
+            const addedByOwner = inviter?.id === guild.ownerId;
+            const wasKicked = Boolean(inviter) && !addedByOwner && member.kickable;
             if (wasKicked) {
                 await member.kick('TMF Anti-Bot: Sunucu sahibi onayı bekleniyor.');
             }
@@ -93,12 +115,17 @@ module.exports = client => {
             const embed = new EmbedBuilder()
                 .setTitle('🛡️ TMF | Bot Güvenlik Kararı')
                 .setDescription(
-                    `Sunucuya sunucu sahibi dışındaki bir yetkili tarafından bot eklendi.\n\n` +
-                    `**Bot:** ${member.user.tag} (\`${member.id}\`)\n` +
-                    `**Davet eden:** ${inviter.tag || inviter.username} (\`${inviter.id}\`)\n\n` +
+                    `Sunucuya yeni bir bot eklendi. Bu botun sunucuda kalmasına izin verilsin mi?\\n\\n` +
+                    `**Bot:** ${member.user.tag} (` + '`' + `${member.id}` + '`' + `)\\n` +
+                    `**Davet eden:** ${inviter ? `${inviter.tag || inviter.username} (` + '`' + `${inviter.id}` + '`' + `) : 'Denetim kaydından doğrulanamadı'}\\n\\n` +
                     (wasKicked
-                        ? 'Bot, karar verilene kadar sunucudan çıkarıldı. Onaylarsan botu yeniden davet etmen gerekir.'
-                        : 'Botu çıkarma yetkisi bulunamadı. Reddet seçeneği botu yasaklamayı dener.')
+                        ? 'Bot, karar verilene kadar sunucudan çıkarıldı. Onaylarsan yeniden davet etmen gerekir.'
+                        : addedByOwner
+                            ? 'Botu sunucu sahibi ekledi; karar verilene kadar sunucuda kalıyor.'
+                            : inviter
+                                ? 'Bot henüz çıkarılamadı. Reddet seçeneği botu yasaklamayı dener.'
+                                : 'Davet eden doğrulanamadı. Yanlış kişiye işlem yapmadan kararını bekliyoruz.')
+
                 )
                 .setColor('#f1c40f')
                 .setTimestamp();
@@ -114,13 +141,9 @@ module.exports = client => {
                     .setStyle(ButtonStyle.Danger)
             );
 
-            try {
-                await owner.send({ embeds: [embed], components: [row] });
-            } catch (dmError) {
-                await logMessage(
-                    guild,
-                    `🚨 TMF Anti-Bot: ${member.user.tag} (${member.id}) eklendi. Davet eden: ${inviter.tag || inviter.username} (${inviter.id}). Sunucu sahibinin DM kutusuna erişilemedi; karar paneli gönderilemedi.`
-                );
+            const delivered = await sendDecisionPanel(guild, owner, embed, row);
+            if (!delivered) {
+                await logMessage(guild, `🚨 TMF Anti-Bot: ${member.user.tag} (${member.id}) için karar paneli gönderilemedi.`);
             }
         } catch (error) {
             console.error('TMF Anti-Bot olay hatası:', error);
