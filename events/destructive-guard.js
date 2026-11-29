@@ -124,13 +124,13 @@ async function mitigate(guild, executorId, actionCount) {
                 await executor.kick('TMF Guard: tekrarlanan yıkıcı bot işlemleri');
                 await notifyOwner(
                     guild,
-                    `🛡️ **TMF Guard kötü amaçlı botu çıkardı**\\nSunucu: **${guild.name}**\\nBot: **${executor.user.tag}** (<@${executorId}>)\\nAlgılanan yıkıcı işlem: ${actionCount}\\nBot sunucudan atıldı. Davet bağlantısını ve botu ekleyen hesabı denetle.`
+                    `🛡️ **TMF Guard kötü amaçlı botu çıkardı**\nSunucu: **${guild.name}**\nBot: **${executor.user.tag}** (<@${executorId}>)\nAlgılanan yıkıcı işlem: ${actionCount}\nBot sunucudan atıldı. Davet bağlantısını ve botu ekleyen hesabı denetle.`
                 );
                 return;
             }
             await notifyOwner(
                 guild,
-                `🚨 **TMF Guard bot saldırganı durduramadı**\\nSunucu: **${guild.name}**\\nBot: **${executor.user.tag}** (<@${executorId}>)\\nAlgılanan yıkıcı işlem: ${actionCount}\\nBot hiyerarşi/izin nedeniyle atılamadı. TMF botunun rolünü saldırgan botun en yüksek rolünün üstüne taşı ve Kick Members izni ver.`
+                `🚨 **TMF Guard bot saldırganı durduramadı**\nSunucu: **${guild.name}**\nBot: **${executor.user.tag}** (<@${executorId}>)\nAlgılanan yıkıcı işlem: ${actionCount}\nBot hiyerarşi/izin nedeniyle atılamadı. TMF botunun rolünü saldırgan botun en yüksek rolünün üstüne taşı ve Kick Members izni ver.`
             );
             return;
         }
@@ -184,7 +184,7 @@ async function handleDestructiveEvent(guild, auditType, targetId, label) {
             const inviterType = entry.executor.bot ? 'BOT' : 'İNSAN';
             await notifyOwner(
                 guild,
-                `🤖 **TMF Bot Ekleme Uyarısı**\\nSunucu: **${guild.name}**\\nEklenen bot: **${addedBot?.user?.tag || targetId}** (<@${targetId}>)\\nEkleyen: <@${executorId}> (**${inviterType}**)\\nBotun izinlerini ve kim tarafından eklendiğini hemen kontrol et. Bu uyarı tek başına otomatik atma işlemi yapmaz.`,
+                `🤖 **TMF Bot Ekleme Uyarısı**\nSunucu: **${guild.name}**\nEklenen bot: **${addedBot?.user?.tag || targetId}** (<@${targetId}>)\nEkleyen: <@${executorId}> (**${inviterType}**)\nBotun izinlerini ve kim tarafından eklendiğini hemen kontrol et. Bu uyarı tek başına otomatik atma işlemi yapmaz.`,
             );
         }
         if (count < ACTION_THRESHOLD) return;
