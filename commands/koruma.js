@@ -8,6 +8,7 @@ const {
 } = require('discord.js');
 const { ayarKaydet, ayarGetir } = require('../utils/db');
 const { yedekAl } = require('../services/sunucuYedek');
+const { resolveInteractionGuild } = require('../utils/interaction-guild');
 
 function getThreatRolesAboveBot(guild, botMember) {
     if (!botMember) return [];
@@ -105,7 +106,20 @@ module.exports = {
             subcommand.setName('giris-cikis-kapat').setDescription('Üye giriş-çıkış loglarını kapatır.')),
 
     async execute(interaction) {
-        const guildId = interaction.guild.id;
+        let guild;
+        try {
+            guild = await resolveInteractionGuild(interaction);
+        } catch (error) {
+            console.error('[KORUMA] Sunucu bağlamı alınamadı:', error);
+        }
+        if (!guild) {
+            return interaction.reply({
+                content: '⛔ Sunucu bilgisi doğrulanamadı. Biraz sonra tekrar dene.',
+                flags: MessageFlags.Ephemeral
+            });
+        }
+
+        const guildId = guild.id;
         const subcommand = interaction.options.getSubcommand();
         const persistenceWarning = process.env.RENDER === 'true' && !process.env.DATA_DIR
             ? '\n\n⚠️ Render kalıcı depolama ayarlı değil. Bot yeniden başlar, yeniden dağıtılır veya uykuya geçerse bu yedek/ayarlar kaybolabilir.'
@@ -121,8 +135,8 @@ module.exports = {
             const girisCikis = ayarGetir(guildId, 'girisCikisDurum', false) === true;
             const channelId = ayarGetir(guildId, 'girisCikisKanal', null);
 
-            const botMember = interaction.guild.members.me ||
-                await interaction.guild.members.fetchMe().catch(() => null);
+            const botMember = guild.members.me ||
+                await guild.members.fetchMe().catch(() => null);
             const guardMissingPermissions = [];
             if (!botMember?.permissions.has(PermissionFlagsBits.ViewAuditLog)) guardMissingPermissions.push('Denetim Kaydını Görüntüle');
             if (!botMember?.permissions.has(PermissionFlagsBits.ManageChannels)) guardMissingPermissions.push('Kanalları Yönet');
@@ -132,7 +146,7 @@ module.exports = {
                 !botMember?.permissions.has(PermissionFlagsBits.KickMembers)
             ) guardMissingPermissions.push('Üyeleri Yasakla veya Üyeleri At');
 
-            const threatRolesAboveBot = getThreatRolesAboveBot(interaction.guild, botMember);
+            const threatRolesAboveBot = getThreatRolesAboveBot(guild, botMember);
             const guardStatus = !guard
                 ? '⛔ Kapalı'
                 : guardMissingPermissions.length || threatRolesAboveBot.size
@@ -179,7 +193,7 @@ module.exports = {
 
         if (subcommand === 'yedek-al') {
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-            const backup = await yedekAl(interaction.guild);
+            const backup = await yedekAl(guild);
             if (!backup) {
                 return interaction.editReply('❌ Yedek alınamadı. Botun kanal ve rol bilgilerini görüntüleme izinlerini kontrol et.');
             }
@@ -214,8 +228,8 @@ module.exports = {
                 }
                 await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-                const botMember = interaction.guild.members.me ||
-                    await interaction.guild.members.fetchMe().catch(() => null);
+                const botMember = guild.members.me ||
+                    await guild.members.fetchMe().catch(() => null);
                 if (!botMember) {
                     return interaction.editReply('⛔ Botun sunucu üyeliği doğrulanamadı. Anti-Raid açılmadı.');
                 }
@@ -237,7 +251,7 @@ module.exports = {
                     missing.push('Üyeleri Yasakla veya Üyeleri At');
                 }
 
-                const threatRolesAboveBot = getThreatRolesAboveBot(interaction.guild, botMember);
+                const threatRolesAboveBot = getThreatRolesAboveBot(guild, botMember);
                 if (threatRolesAboveBot.size) {
                     missing.push(
                         'Botun en yüksek rolünü şu tehlikeli rollerin üzerine taşı: ' +
@@ -252,7 +266,7 @@ module.exports = {
                     );
                 }
 
-                const backup = await yedekAl(interaction.guild);
+                const backup = await yedekAl(guild);
                 if (!backup) {
                     return interaction.editReply('⛔ Yedek alınamadığı için Anti-Raid açılmadı. Önce bot izinlerini düzelt.');
                 }
@@ -295,8 +309,15 @@ module.exports = {
         }
 
         if (subcommand === 'giris-cikis') {
-            const channel = interaction.options.getChannel('kanal', true);
-            const botMember = interaction.guild.members.me || await interaction.guild.members.fetchMe().catch(() => null);
+            const channel = interaction.options.getChannel('kanal');
+            if (!channel || channel.guildId !== guild.id || channel.type !== ChannelType.GuildText) {
+                return interaction.reply({
+                    content: '⛔ Aynı sunucudan geçerli bir metin kanalı seçmelisin.',
+                    flags: MessageFlags.Ephemeral
+                });
+            }
+
+            const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
             const permissions = botMember ? channel.permissionsFor(botMember) : null;
 
             if (!permissions?.has(PermissionFlagsBits.ViewChannel) ||
