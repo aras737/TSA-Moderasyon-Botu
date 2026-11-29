@@ -28,7 +28,41 @@ assert.ok(
     'AntiNuke korumasistemleri.js dosyasından önce yüklenmeli'
 );
 
-const registerAntiNuke = require(path.join(root, 'events', 'antinuke.js'));
+const { AuditLogEvent } = require('discord.js');
+const antiNukeModule = require(path.join(root, 'events', 'antinuke.js'));
+const actions = antiNukeModule._destructiveActions;
+
+// The existing destructive guard owns these event types; AntiNuke must not
+// race it by attempting the same role-removal or bot-kick response.
+for (const action of [
+    AuditLogEvent.ChannelDelete,
+    AuditLogEvent.RoleDelete,
+    AuditLogEvent.RoleUpdate,
+    AuditLogEvent.MemberBanAdd,
+    AuditLogEvent.MemberKick,
+    AuditLogEvent.BotAdd
+]) {
+    assert.equal(actions.has(action), false, `duplicate destructive action: ${action}`);
+}
+for (const action of [
+    AuditLogEvent.MemberPrune,
+    AuditLogEvent.WebhookDelete,
+    AuditLogEvent.EmojiDelete,
+    AuditLogEvent.StickerDelete,
+    AuditLogEvent.ChannelOverwriteCreate,
+    AuditLogEvent.ChannelOverwriteUpdate,
+    AuditLogEvent.ChannelOverwriteDelete,
+    AuditLogEvent.ChannelPositionUpdate,
+    AuditLogEvent.RolePositionUpdate,
+    AuditLogEvent.GuildUpdate,
+    AuditLogEvent.AutoModerationRuleCreate,
+    AuditLogEvent.AutoModerationRuleUpdate,
+    AuditLogEvent.AutoModerationRuleDelete
+]) {
+    if (typeof action === 'number') assert.equal(actions.has(action), true, `missing AntiNuke action: ${action}`);
+}
+
+const registerAntiNuke = antiNukeModule;
 const client = new EventEmitter();
 registerAntiNuke(client);
 
