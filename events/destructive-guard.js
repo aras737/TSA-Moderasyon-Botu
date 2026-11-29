@@ -116,6 +116,25 @@ async function mitigate(guild, executorId, actionCount) {
         }
 
         const actorType = executor.user.bot ? 'BOT' : 'İNSAN';
+
+        // Bot saldırganlarda tehlikeli izinler managed role üzerinde olabilir;
+        // rol sökmek mümkün değilse ve hiyerarşi izin veriyorsa botu sunucudan çıkar.
+        if (executor.user.bot) {
+            if (executor.kickable) {
+                await executor.kick('TMF Guard: tekrarlanan yıkıcı bot işlemleri');
+                await notifyOwner(
+                    guild,
+                    `🛡️ **TMF Guard kötü amaçlı botu çıkardı**\\nSunucu: **${guild.name}**\\nBot: **${executor.user.tag}** (<@${executorId}>)\\nAlgılanan yıkıcı işlem: ${actionCount}\\nBot sunucudan atıldı. Davet bağlantısını ve botu ekleyen hesabı denetle.`
+                );
+                return;
+            }
+            await notifyOwner(
+                guild,
+                `🚨 **TMF Guard bot saldırganı durduramadı**\\nSunucu: **${guild.name}**\\nBot: **${executor.user.tag}** (<@${executorId}>)\\nAlgılanan yıkıcı işlem: ${actionCount}\\nBot hiyerarşi/izin nedeniyle atılamadı. TMF botunun rolünü saldırgan botun en yüksek rolünün üstüne taşı ve Kick Members izni ver.`
+            );
+            return;
+        }
+
         const dangerousRoles = findDangerousRoles(executor, botMember);
         if (!dangerousRoles.length) {
             await notifyOwner(
