@@ -80,6 +80,8 @@ function loadEvents() {
         'antibot.js',
         'gelismislog.js',
         'giriscikis.js',
+        'destructive-guard.js',
+        'security-monitor.js',
         'korumasistemleri.js'
     ];
     const eventsPath = path.join(__dirname, 'events');
