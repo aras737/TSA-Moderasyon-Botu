@@ -25,16 +25,23 @@ const DANGEROUS_PERMISSIONS = [
     PermissionFlagsBits.ModerateMembers
 ];
 
+// destructive-guard.js already handles channel/role create-delete-update,
+// member ban/kick and bot-add events. Keep only additional audit actions here
+// to avoid two independent modules attempting the same mitigation.
 const DESTRUCTIVE_ACTIONS = new Set([
-    AuditLogEvent.ChannelDelete,
-    AuditLogEvent.RoleDelete,
-    AuditLogEvent.MemberBanAdd,
-    AuditLogEvent.MemberKick,
     AuditLogEvent.MemberPrune,
-    AuditLogEvent.BotAdd,
     AuditLogEvent.WebhookDelete,
     AuditLogEvent.EmojiDelete,
-    AuditLogEvent.StickerDelete
+    AuditLogEvent.StickerDelete,
+    AuditLogEvent.ChannelOverwriteCreate,
+    AuditLogEvent.ChannelOverwriteUpdate,
+    AuditLogEvent.ChannelOverwriteDelete,
+    AuditLogEvent.ChannelPositionUpdate,
+    AuditLogEvent.RolePositionUpdate,
+    AuditLogEvent.GuildUpdate,
+    AuditLogEvent.AutoModerationRuleCreate,
+    AuditLogEvent.AutoModerationRuleUpdate,
+    AuditLogEvent.AutoModerationRuleDelete
 ].filter(value => typeof value === 'number'));
 
 function isEnabled(guildId) {
@@ -222,3 +229,4 @@ module.exports = function registerAntiNuke(client) {
 module.exports._recordAction = recordAction;
 module.exports._isTrusted = isTrusted;
 module.exports._handleAuditEntry = handleAuditEntry;
+module.exports._destructiveActions = DESTRUCTIVE_ACTIONS;
