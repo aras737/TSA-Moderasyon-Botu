@@ -14,6 +14,10 @@ assert.ok(listMatch, 'index.js içindeki gerçek eventModules listesi bulunmalı
 const eventModules = [...listMatch[1].matchAll(/['"]([^'"]+\.js)['"]/g)]
     .map(match => match[1]);
 
+for (const file of eventModules) {
+    assert.ok(fs.existsSync(path.join(root, 'events', file)), `eventModules içinde olmayan dosya var: ${file}`);
+}
+
 assert.ok(eventModules.includes('antinuke.js'), 'index.js antinuke.js modülünü yüklemeli');
 assert.ok(
     eventModules.indexOf('destructive-guard.js') < eventModules.indexOf('antinuke.js'),
