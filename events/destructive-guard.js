@@ -26,9 +26,14 @@ const DANGEROUS_PERMISSIONS = [
 ];
 
 const AUDIT_EVENTS = [
+    ['channelCreate', AuditLogEvent.ChannelCreate, 'kanal oluşturma'],
     ['channelDelete', AuditLogEvent.ChannelDelete, 'kanal silme'],
+    ['roleCreate', AuditLogEvent.RoleCreate, 'rol oluşturma'],
     ['roleDelete', AuditLogEvent.RoleDelete, 'rol silme'],
-    ['guildBanAdd', AuditLogEvent.MemberBanAdd, 'üye yasaklama']
+    ['roleUpdate', AuditLogEvent.RoleUpdate, 'rol yetkisi değiştirme'],
+    ['guildBanAdd', AuditLogEvent.MemberBanAdd, 'üye yasaklama'],
+    ['guildMemberRemove', AuditLogEvent.MemberKick, 'üye atma'],
+    ['guildMemberAdd', AuditLogEvent.BotAdd, 'sunucuya bot ekleme']
 ];
 
 function isGuardEnabled(guildId) {
@@ -110,6 +115,7 @@ async function mitigate(guild, executorId, actionCount) {
             return;
         }
 
+        const actorType = executor.user.bot ? 'BOT' : 'İNSAN';
         const dangerousRoles = findDangerousRoles(executor, botMember);
         if (!dangerousRoles.length) {
             await notifyOwner(
@@ -153,6 +159,15 @@ async function handleDestructiveEvent(guild, auditType, targetId, label) {
 
         const executorId = entry.executor.id;
         const count = recordAction(guild.id, executorId);
+
+        if (auditType === AuditLogEvent.BotAdd) {
+            const addedBot = await guild.members.fetch(targetId).catch(() => null);
+            const inviterType = entry.executor.bot ? 'BOT' : 'İNSAN';
+            await notifyOwner(
+                guild,
+                `🤖 **TMF Bot Ekleme Uyarısı**\\nSunucu: **${guild.name}**\\nEklenen bot: **${addedBot?.user?.tag || targetId}** (<@${targetId}>)\\nEkleyen: <@${executorId}> (**${inviterType}**)\\nBotun izinlerini ve kim tarafından eklendiğini hemen kontrol et. Bu uyarı tek başına otomatik atma işlemi yapmaz.`,
+            );
+        }
         if (count < ACTION_THRESHOLD) return;
 
         console.warn(
