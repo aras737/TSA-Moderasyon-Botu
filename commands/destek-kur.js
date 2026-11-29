@@ -45,6 +45,9 @@ module.exports = {
             const rollerInput = interaction.options.getString('yetkili-roller', true);
             const logKanali = interaction.options.getChannel('log-kanali', true);
             const biletKanali = interaction.options.getChannel('bilimesaj-kanali') || interaction.channel;
+            if (logKanali.guildId !== interaction.guildId || biletKanali.guildId !== interaction.guildId) {
+                return interaction.editReply({ content: '⛔ Panel ve log kanalları bu sunucuya ait olmalı.' });
+            }
             const rolIDleri = [...new Set(rollerInput.match(/\d{17,20}/g) || [])];
 
             if (rolIDleri.length === 0 || rolIDleri.length > 10) {
