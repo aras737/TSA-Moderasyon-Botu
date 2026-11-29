@@ -7,11 +7,11 @@ const { EventEmitter } = require('node:events');
 
 const root = path.resolve(__dirname, '..');
 const indexSource = fs.readFileSync(path.join(root, 'index.js'), 'utf8');
-const listMatch = indexSource.match(/const eventModules\\s*=\\s*\\[([\\s\\S]*?)\\];/);
+const listMatch = indexSource.match(/const eventModules\s*=\s*\[([\s\S]*?)\];/);
 
 assert.ok(listMatch, 'index.js içindeki gerçek eventModules listesi bulunmalı');
 
-const eventModules = [...listMatch[1].matchAll(/['"]([^'"]+\\.js)['"]/g)]
+const eventModules = [...listMatch[1].matchAll(/['"]([^'"]+\.js)['"]/g)]
     .map(match => match[1]);
 
 assert.ok(eventModules.includes('antinuke.js'), 'index.js antinuke.js modülünü yüklemeli');
