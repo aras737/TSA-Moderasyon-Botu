@@ -13,6 +13,7 @@ const express = require('express');
 const { sendOwnerStartupNotice } = require('./utils/owner-notice');
 const { loadApplicationEmojis, replaceLegacyEmojis, emojiData, FALLBACKS } = require('./utils/emojis');
 const { resolveInteractionGuild } = require('./utils/interaction-guild');
+const { isCollectorManagedComponent } = require('./utils/component-routing');
 
 require('dotenv').config();
 
@@ -357,7 +358,8 @@ client.on('interactionCreate', async interaction => {
 
             if (!interaction.replied && !interaction.deferred && interaction.isRepliable()) {
                 // Bilinmeyen/eski panel butonları sessizce beklemede kalmasın.
-                if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit()) {
+                if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit()) &&
+                    !isCollectorManagedComponent(interaction)) {
                     await sendInteractionError(interaction, '⚠️ Bu panel etkileşimi tanınmadı veya süresi doldu. Paneli yeniden açmayı dene.');
                 }
             }
