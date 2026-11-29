@@ -329,11 +329,27 @@ module.exports = {
                 });
             }
 
+            const testEmbed = new EmbedBuilder()
+                .setTitle('✅ TMF | Giriş-Çıkış Sistemi Hazır')
+                .setDescription('Bu kanala yeni üye veya bot katıldığında ve üye veya bot ayrıldığında otomatik embed gönderilecek.')
+                .setColor('#57d9c0')
+                .setTimestamp();
+
+            try {
+                await channel.send({ embeds: [testEmbed] });
+            } catch (error) {
+                console.error('[GIRIS-CIKIS] Test embed gönderilemedi:', error);
+                return interaction.reply({
+                    content: '⛔ Kanal seçildi ancak test embed’i gönderilemedi. Botun Görüntüle, Mesaj Gönder ve Embed Bağlantıları izinlerini kontrol et.',
+                    flags: MessageFlags.Ephemeral
+                });
+            }
+
             ayarKaydet(guildId, 'girisCikisKanal', channel.id);
             ayarKaydet(guildId, 'girisCikisDurum', true);
 
             return interaction.reply({
-                content: `✅ Giriş-çıkış logları ${channel} kanalında etkinleştirildi.`,
+                content: `✅ Giriş-çıkış logları ${channel} kanalında etkinleştirildi. Test embed'i gönderildi.`,
                 flags: MessageFlags.Ephemeral
             });
         }
