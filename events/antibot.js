@@ -127,8 +127,7 @@ module.exports = client => {
                             : inviter
                                 ? 'Bot henüz çıkarılamadı. Reddet seçeneği botu yasaklamayı dener.'
                                 : 'Davet eden doğrulanamadı. Yanlış kişiye işlem yapmadan kararını bekliyoruz.'
-                ].join('\\n'))
-                )
+                ].join('\n'))
                 .setColor('#f1c40f')
                 .setTimestamp();
 
