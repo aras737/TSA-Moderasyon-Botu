@@ -83,6 +83,8 @@ function loadEvents() {
         'antibot.js',
         'gelismislog.js',
         'giriscikis.js',
+        // Açılış taraması, korumasistemleri.js'in ilk yedeğinden ÖNCE çalışmalı (yükleme sırası önemli).
+        'yikim-onleme.js',
         'korumasistemleri.js'
     ];
     const eventsPath = path.join(__dirname, 'events');
