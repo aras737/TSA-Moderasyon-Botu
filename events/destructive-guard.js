@@ -40,11 +40,21 @@ function recordAction(guildId, userId, now = Date.now()) {
     const recent = (actorActions.get(key) || []).filter(timestamp => now - timestamp < WINDOW_MS);
     recent.push(now);
     actorActions.set(key, recent);
+    // Bellek büyümesini sınırla; eski/boş aktör kayıtlarını periyodik temizle.
+    if (actorActions.size > 500) {
+        for (const [storedKey, timestamps] of actorActions) {
+            const active = timestamps.filter(timestamp => now - timestamp < WINDOW_MS);
+            if (active.length) actorActions.set(storedKey, active);
+            else actorActions.delete(storedKey);
+        }
+    }
     return recent.length;
 }
 
 function findDangerousRoles(member, botMember) {
     if (!member || !botMember) return [];
+    // Discord hiyerarşisi hedef üyenin en yüksek rolüne de bakar.
+    if (botMember.roles.highest.comparePositionTo(member.roles.highest) <= 0) return [];
     return member.roles.cache.filter(role =>
         role.id !== member.guild.id &&
         !role.managed &&
