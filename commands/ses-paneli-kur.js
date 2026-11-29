@@ -250,6 +250,9 @@ module.exports = {
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const kategori = interaction.options.getChannel('kategori');
+        if (!kategori || kategori.guildId !== interaction.guildId || kategori.type !== ChannelType.GuildCategory) {
+            return interaction.editReply({ content: '⛔ Aynı sunucuya ait geçerli bir kategori seçmelisin.' });
+        }
         const client = interaction.client;
         const botMember = interaction.guild.members.me || await interaction.guild.members.fetchMe().catch(() => null);
         if (!botMember) {

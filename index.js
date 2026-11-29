@@ -12,6 +12,8 @@ const path = require('node:path');
 const express = require('express');
 const { sendOwnerStartupNotice } = require('./utils/owner-notice');
 const { loadApplicationEmojis, replaceLegacyEmojis, emojiData, FALLBACKS } = require('./utils/emojis');
+const { resolveInteractionGuild } = require('./utils/interaction-guild');
+const { isCollectorManagedComponent } = require('./utils/component-routing');
 
 require('dotenv').config();
 
@@ -81,6 +83,7 @@ function loadEvents() {
         'gelismislog.js',
         'giriscikis.js',
         'destructive-guard.js',
+        'antinuke.js',
         'security-monitor.js',
         'korumasistemleri.js'
     ];
@@ -296,8 +299,20 @@ client.on('interactionCreate', async interaction => {
                 return sendInteractionError(interaction, '❌ Bu komut botun mevcut sürümünde bulunamadı. Biraz sonra tekrar dene.');
             }
 
-            if (!interaction.inGuild()) {
+            if (!interaction.inGuild() || !interaction.guildId) {
                 return sendInteractionError(interaction, '⛔ Bu komut yalnızca bir Discord sunucusunda kullanılabilir.');
+            }
+
+            // Komut modülleri interaction.guild kullanıyor. Discord.js cache miss
+            // durumunda null döndürebildiği için çalıştırmadan önce sunucuyu getir.
+            try {
+                const guild = await resolveInteractionGuild(interaction);
+                if (!guild) {
+                    return sendInteractionError(interaction, '⛔ Sunucu bilgisi doğrulanamadı. Botun sunucu erişimini kontrol et.');
+                }
+            } catch (error) {
+                console.error(`[GUILD-CONTEXT] /${interaction.commandName} sunucusu yüklenemedi:`, error);
+                return sendInteractionError(interaction, '⛔ Sunucu bilgisi şu anda doğrulanamadı. Biraz sonra tekrar dene.');
             }
 
             if (Array.isArray(command.requiredPerms) && command.requiredPerms.length > 0) {
@@ -343,7 +358,8 @@ client.on('interactionCreate', async interaction => {
 
             if (!interaction.replied && !interaction.deferred && interaction.isRepliable()) {
                 // Bilinmeyen/eski panel butonları sessizce beklemede kalmasın.
-                if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit()) {
+                if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit()) &&
+                    !isCollectorManagedComponent(interaction)) {
                     await sendInteractionError(interaction, '⚠️ Bu panel etkileşimi tanınmadı veya süresi doldu. Paneli yeniden açmayı dene.');
                 }
             }

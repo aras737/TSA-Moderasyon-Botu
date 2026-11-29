@@ -26,6 +26,9 @@ module.exports = {
         const baslik = interaction.options.getString('baslik', true);
         const icerik = interaction.options.getString('icerik', true);
         const hedefKanal = interaction.options.getChannel('hedef') || interaction.channel;
+        if (!hedefKanal || hedefKanal.guildId !== interaction.guildId || !hedefKanal.isTextBased?.()) {
+            return interaction.editReply({ content: '⛔ Duyuru hedefi aynı sunucuya ait bir metin kanalı olmalı.' });
+        }
         const tip = interaction.options.getString('tip') || 'embed';
         const resim = interaction.options.getString('resim');
         const footer = interaction.options.getString('footer');
@@ -54,9 +57,9 @@ module.exports = {
         if (resim) {
             try {
                 const parsed = new URL(resim);
-                if (!['https:', 'http:'].includes(parsed.protocol)) throw new Error('URL scheme');
+                if (parsed.protocol !== 'https:') throw new Error('HTTPS required');
             } catch {
-                return interaction.editReply({ content: '⚠️ Görsel için geçerli bir HTTP/HTTPS URL adresi gir.' });
+                return interaction.editReply({ content: '⚠️ Görsel için geçerli bir HTTPS URL adresi gir.' });
             }
         }
 
