@@ -82,6 +82,7 @@ function loadEvents() {
         'gelismislog.js',
         'giriscikis.js',
         'destructive-guard.js',
+        'antinuke.js',
         'security-monitor.js',
         'korumasistemleri.js'
     ];
