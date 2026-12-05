@@ -377,7 +377,9 @@ module.exports = client => {
             const risk = getActionRisk(entry, guild);
             if (!risk || risk.points <= 0) return;
 
-            const isBotActor = Boolean(entry.executor?.bot);
+            const approvedBotIds = ayarGetir(guild.id, 'guvenliBotlar', []);
+            const isBotActor = Boolean(entry.executor?.bot) ||
+                (Array.isArray(approvedBotIds) && approvedBotIds.includes(executorId));
             await guardKontrol(guild, executorId, eylem, risk, isBotActor);
         } catch (error) {
             console.error('[GUARD] Audit gateway olayı işlenemedi:', error);
