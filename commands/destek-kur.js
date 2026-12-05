@@ -14,6 +14,16 @@ const { ayarKaydet, ayarGetir } = require('../utils/db');
 const Storage = require('../services/storage');
 const ticketCreateLocks = new Set();
 
+function withTimeout(promise, ms, label) {
+    let timer;
+    return Promise.race([
+        Promise.resolve(promise),
+        new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`${label} işlemi ${Math.ceil(ms / 1000)} saniyede tamamlanmadı.`)), ms);
+        })
+    ]).finally(() => clearTimeout(timer));
+}
+
 module.exports = {
     requiredPerms: [PermissionsBitField.Flags.Administrator],
 
@@ -41,7 +51,12 @@ module.exports = {
     
     async execute(interaction) {
         console.log(`[DESTEK-KUR] Başladı | guild=${interaction.guildId} | interaction=${interaction.id}`);
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        try {
+            await withTimeout(interaction.deferReply({ flags: MessageFlags.Ephemeral }), 8000, 'Discord ilk yanıt');
+        } catch (ackError) {
+            console.error(`[DESTEK-KUR] İlk yanıt onaylanamadı | ${interaction.id}:`, ackError);
+            return;
+        }
         console.log(`[DESTEK-KUR] Etkileşim onaylandı | ${interaction.id}`);
         try {
             const rollerInput = interaction.options.getString('yetkili-roller', true);
@@ -54,7 +69,11 @@ module.exports = {
             }
 
             console.log(`[DESTEK-KUR] Rol kontrolü başladı | adet=${rolIDleri.length}`);
-            const roller = await Promise.all(rolIDleri.map(id => interaction.guild.roles.fetch(id).catch(() => null)));
+            const roller = await withTimeout(
+                Promise.all(rolIDleri.map(id => interaction.guild.roles.fetch(id).catch(() => null))),
+                10000,
+                'Yetkili rolü sorgulama'
+            );
             console.log('[DESTEK-KUR] Rol kontrolü tamamlandı');
             if (roller.some(role => !role || role.id === interaction.guild.id)) {
                 return interaction.editReply({ content: '⚠️ Girilen rollerden biri bu sunucuda bulunamadı. Rol etiketlerini kontrol et.' });
