@@ -59,18 +59,22 @@ module.exports = {
             const botMember = interaction.guild.members.me || await interaction.guild.members.fetchMe().catch(() => null);
             const panelPermissions = botMember ? biletKanali.permissionsFor(botMember) : null;
             const logPermissions = botMember ? logKanali.permissionsFor(botMember) : null;
+            const everyonePanelPermissions = biletKanali.permissionsFor(interaction.guild.roles.everyone);
             const requiredChannelPermissions = [
                 PermissionsBitField.Flags.ViewChannel,
                 PermissionsBitField.Flags.SendMessages,
                 PermissionsBitField.Flags.EmbedLinks
             ];
             if (!botMember ||
+                !botMember.permissions.has(PermissionsBitField.Flags.ManageChannels) ||
                 !biletKanali.isTextBased?.() ||
+                !everyonePanelPermissions?.has(PermissionsBitField.Flags.ViewChannel) ||
+                !everyonePanelPermissions.has(PermissionsBitField.Flags.ReadMessageHistory) ||
                 !requiredChannelPermissions.every(permission => panelPermissions?.has(permission)) ||
                 !logKanali.isTextBased?.() ||
                 !requiredChannelPermissions.every(permission => logPermissions?.has(permission))) {
                 return interaction.editReply({
-                    content: '⛔ Botun hem panel hem log kanalında Görüntüle, Mesaj Gönder ve Embed Bağlantıları izinleri olmalı.'
+                    content: '⛔ Destek paneli görünürlüğü veya bot izinleri uygun değil. Panel kanalında @everyone için Kanalı Görüntüle ve Mesaj Geçmişini Oku açık olmalı; botta ayrıca Kanalları Yönet, Mesaj Gönder ve Embed Bağlantıları izinleri bulunmalı. Log kanalında da botun Görüntüle, Mesaj Gönder ve Embed Bağlantıları izinlerini aç.'
                 });
             }
 
