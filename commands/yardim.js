@@ -7,7 +7,7 @@ const GROUPS = [
     { title: '🛡️ Moderasyon', names: ['ban', 'kick', 'mute', 'unmute', 'uyar', 'uyari-gecmisi', 'banlist', 'sil'] },
     { title: '🔐 Güvenlik ve Kanal', names: ['koruma', 'kanal', 'log', 'tamyasakla'] },
     { title: '⚙️ Sunucu Yönetimi', names: ['rol', 'duyuru', 'destek-kur', 'datastore', 'sunucu-bilgi', 'kullanici-bilgi'] },
-    { title: '🎮 Roblox ve Diğer', names: ['grup_listele', 'rutbe-degistir', 'roblox-oyun', 'ses-paneli-kur', 'ping'] }
+    { title: '🎮 Roblox ve Diğer', names: ['grup_listele', 'rutbe-degistir', 'roblox-oyun', 'ses-paneli-kur', 'ping', 'yardim'] }
 ];
 
 module.exports = {
