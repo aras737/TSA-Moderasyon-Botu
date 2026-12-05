@@ -42,6 +42,33 @@ const slashCommands = [];
 let isShuttingDown = false;
 let commandRegistrationPromise = null;
 
+const COMMAND_ICONS = Object.freeze({
+    ban: '🔨',
+    banlist: '📋',
+    datastore: '💾',
+    'destek-kur': '🎫',
+    duyuru: '📢',
+    grup_listele: '👥',
+    kick: '👢',
+    koruma: '🛡️',
+    'kullanici-bilgi': '👤',
+    log: '📋',
+    mute: '🔇',
+    ping: '🏓',
+    'roblox-oyun': '🎮',
+    'rutbe-degistir': '🎖️',
+    'ses-paneli-kur': '🔊',
+    sil: '🗑️',
+    'sunucu-bilgi': '🏠',
+    tamyasakla: '🌐',
+    unmute: '🔊',
+    kanal: '🔒',
+    rol: '🎭',
+    uyar: '⚠️',
+    'uyari-gecmisi': '📜',
+    yardim: '❔'
+});
+
 function loadCommands() {
     const commandsPath = path.join(__dirname, 'commands');
     if (!fs.existsSync(commandsPath)) {
@@ -57,6 +84,11 @@ function loadCommands() {
             }
 
             const data = command.data.toJSON();
+            const commandIcon = COMMAND_ICONS[data.name];
+            const hasLeadingEmoji = /^(?:<a?:[A-Za-z0-9_]+:\d+>|\p{Extended_Pictographic})/u.test(data.description.trim());
+            if (commandIcon && !hasLeadingEmoji) {
+                data.description = (commandIcon + ' ' + data.description).slice(0, 100);
+            }
             if (!data.name || client.commands.has(data.name)) {
                 console.error(`❌ Yinelenen/geçersiz komut adı: ${data.name || file}`);
                 continue;
