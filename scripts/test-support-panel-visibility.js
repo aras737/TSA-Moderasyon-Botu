@@ -14,5 +14,7 @@ assert.match(source, /Panel kanalında @everyone için Kanalı Görüntüle/);
 
 console.log('TMF support panel public-visibility regression tests passed.');
 
-assert.match(source, /withTimeout\(\s*interaction\.guild\.members\.fetchMe\(\),\s*7000/);
-assert.match(source, /Bot üye\/izin bilgisi Discord üzerinden alınamadı/);
+assert.doesNotMatch(source, /await interaction\.guild\.members\.fetchMe\(/);
+assert.match(source, /const botId = interaction\.client\.user\.id/);
+assert.match(source, /id: botId/);
+assert.match(source, /İzin verileri hazır/);
