@@ -65,6 +65,22 @@ module.exports = {
                 .addBooleanOption(option =>
                     option.setName('aktif').setDescription('Guard koruması aktif olsun mu?').setRequired(true)))
         .addSubcommand(subcommand =>
+            subcommand.setName('guvenli-kullanici-ekle')
+                .setDescription('Sunucu sahibinin güvendiği kullanıcıyı otomatik Guard müdahalesinden muaf tutar.')
+                .addUserOption(option => option.setName('kullanici').setDescription('Güvenilir kullanıcı').setRequired(true)))
+        .addSubcommand(subcommand =>
+            subcommand.setName('guvenli-kullanici-sil')
+                .setDescription('Güvenilir kullanıcıyı listeden çıkarır.')
+                .addUserOption(option => option.setName('kullanici').setDescription('Listeden çıkarılacak kullanıcı').setRequired(true)))
+        .addSubcommand(subcommand =>
+            subcommand.setName('guvenli-bot-ekle')
+                .setDescription('Güvenilir botu otomatik Anti-Bot kararından muaf tutar.')
+                .addUserOption(option => option.setName('bot').setDescription('Güvenilir bot').setRequired(true)))
+        .addSubcommand(subcommand =>
+            subcommand.setName('guvenli-bot-sil')
+                .setDescription('Güvenilir botu listeden çıkarır.')
+                .addUserOption(option => option.setName('bot').setDescription('Listeden çıkarılacak bot').setRequired(true)))
+        .addSubcommand(subcommand =>
             subcommand.setName('yedek-al').setDescription('Sunucunun rol, kanal ve izin yapısının anlık yedeğini alır.'))
         .addSubcommand(subcommand =>
             subcommand.setName('yedek-durum').setDescription('Son sunucu yedeğinin tarihini ve kapsamını gösterir.'))
@@ -107,6 +123,57 @@ module.exports = {
     async execute(interaction) {
         const guildId = interaction.guild.id;
         const subcommand = interaction.options.getSubcommand();
+        const trustOperations = {
+            'guvenli-kullanici-ekle': { key: 'guvenliKullanicilar', add: true, bot: false },
+            'guvenli-kullanici-sil': { key: 'guvenliKullanicilar', add: false, bot: false },
+            'guvenli-bot-ekle': { key: 'guvenliBotlar', add: true, bot: true },
+            'guvenli-bot-sil': { key: 'guvenliBotlar', add: false, bot: true }
+        };
+        const trustOperation = trustOperations[subcommand];
+
+        if (trustOperation) {
+            if (interaction.user.id !== interaction.guild.ownerId) {
+                return interaction.reply({
+                    content: '⛔ Güvenli kullanıcı/bot listesini yalnızca sunucu sahibi düzenleyebilir.',
+                    flags: MessageFlags.Ephemeral
+                });
+            }
+
+            const target = interaction.options.getUser(trustOperation.bot ? 'bot' : 'kullanici', true);
+            if (Boolean(target.bot) !== trustOperation.bot) {
+                return interaction.reply({
+                    content: trustOperation.bot
+                        ? '⛔ Seçilen hesap bir bot değil.'
+                        : '⛔ Güvenli kullanıcı listesine bot eklenemez.',
+                    flags: MessageFlags.Ephemeral
+                });
+            }
+
+            const current = ayarGetir(guildId, trustOperation.key, []);
+            const trusted = Array.isArray(current) ? [...new Set(current)] : [];
+            const exists = trusted.includes(target.id);
+
+            if (trustOperation.add && !exists) trusted.push(target.id);
+            if (!trustOperation.add && exists) {
+                const index = trusted.indexOf(target.id);
+                trusted.splice(index, 1);
+            }
+            if (trusted.length > 100) {
+                return interaction.reply({
+                    content: '⛔ Güvenli liste en fazla 100 hesap içerebilir.',
+                    flags: MessageFlags.Ephemeral
+                });
+            }
+
+            ayarKaydet(guildId, trustOperation.key, trusted);
+            return interaction.reply({
+                content: trustOperation.add
+                    ? (exists ? 'ℹ️ Bu hesap zaten güvenli listede.' : '✅ Hesap güvenli listeye eklendi.')
+                    : (exists ? '✅ Hesap güvenli listeden çıkarıldı.' : 'ℹ️ Bu hesap zaten listede değildi.'),
+                flags: MessageFlags.Ephemeral
+            });
+        }
+
         const persistenceWarning = process.env.RENDER === 'true' && !process.env.DATA_DIR
             ? '\n\n⚠️ Render kalıcı depolama ayarlı değil. Bot yeniden başlar, yeniden dağıtılır veya uykuya geçerse bu yedek/ayarlar kaybolabilir.'
             : '';
