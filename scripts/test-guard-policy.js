@@ -34,6 +34,23 @@ const fourBans = Array.from({ length: 4 }, (_, index) => ({
 }));
 assert.equal(evaluateRisk(fourBans, 1400).trigger, true);
 
+// Manuel bir kullanıcı art arda üye attığında da Guard tetiklenmeli.
+const fourKicks = Array.from({ length: 4 }, (_, index) => ({
+    timestamp: 1000 + index * 100,
+    ...getActionRisk({ action: AuditLogEvent.MemberKick })
+}));
+assert.equal(evaluateRisk(fourKicks, 1400).trigger, true);
+
+// Toplu üye temizleme ve toplu mesaj silme yüksek etkili olay sayılmalı.
+assert.deepEqual(
+    getActionRisk({ action: AuditLogEvent.MemberPrune }),
+    { points: 4, highImpact: true }
+);
+assert.deepEqual(
+    getActionRisk({ action: AuditLogEvent.MessageBulkDelete }),
+    { points: 2, highImpact: true }
+);
+
 const permissionGrant = getActionRisk({
     action: AuditLogEvent.RoleUpdate,
     changes: [{
