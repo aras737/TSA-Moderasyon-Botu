@@ -13,3 +13,6 @@ assert.match(source, /botMember\.permissions\.has\(PermissionsBitField\.Flags\.M
 assert.match(source, /Panel kanalında @everyone için Kanalı Görüntüle/);
 
 console.log('TMF support panel public-visibility regression tests passed.');
+
+assert.match(source, /withTimeout\(\s*interaction\.guild\.members\.fetchMe\(\),\s*7000/);
+assert.match(source, /Bot üye\/izin bilgisi Discord üzerinden alınamadı/);
