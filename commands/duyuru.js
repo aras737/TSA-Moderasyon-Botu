@@ -2,6 +2,7 @@ const {
      SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ChannelType,
     MessageFlags
 } = require('discord.js');
+const { emoji } = require('../utils/emojis');
 
 module.exports = {
     requiredPerms: [PermissionFlagsBits.ManageMessages],
@@ -71,7 +72,7 @@ module.exports = {
         try {
             if (tip === 'embed') {
                 const embed = new EmbedBuilder()
-                    .setTitle(baslik)
+                    .setTitle(emoji('megafon') + ' ' + baslik)
                     .setDescription(`${icerik}\n\n*${byline}*`)
                     .setColor('#f1c40f')
                     .setTimestamp();
@@ -84,7 +85,7 @@ module.exports = {
                     allowedMentions
                 });
             } else {
-                let text = `📢 **${baslik}**\n\n${icerik}\n\n*${byline}*`;
+                let text = emoji('megafon') + ` **${baslik}**\n\n${icerik}\n\n*${byline}*`;
                 if (footer) text += `\n\n*${footer}*`;
                 if (everyone) text = `@everyone\n${text}`;
 
