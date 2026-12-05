@@ -194,6 +194,7 @@ module.exports = {
             if (!botMember?.permissions.has(PermissionFlagsBits.ViewAuditLog)) guardMissingPermissions.push('Denetim Kaydını Görüntüle');
             if (!botMember?.permissions.has(PermissionFlagsBits.ManageChannels)) guardMissingPermissions.push('Kanalları Yönet');
             if (!botMember?.permissions.has(PermissionFlagsBits.ManageRoles)) guardMissingPermissions.push('Rolleri Yönet');
+            if (!botMember?.permissions.has(PermissionFlagsBits.KickMembers)) guardMissingPermissions.push('Üyeleri At');
 
             const threatRolesAboveBot = getThreatRolesAboveBot(interaction.guild, botMember);
             const guardStatus = !guard
@@ -292,6 +293,9 @@ module.exports = {
                 }
                 if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
                     missing.push('Rolleri Yönet');
+                }
+                if (!botMember.permissions.has(PermissionFlagsBits.KickMembers)) {
+                    missing.push('Üyeleri At');
                 }
                 const threatRolesAboveBot = getThreatRolesAboveBot(interaction.guild, botMember);
                 if (threatRolesAboveBot.size) {
