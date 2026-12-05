@@ -80,7 +80,6 @@ function loadEvents() {
         'antibot.js',
         'gelismislog.js',
         'giriscikis.js',
-        'destructive-guard.js',
         'security-monitor.js',
         'korumasistemleri.js'
     ];
