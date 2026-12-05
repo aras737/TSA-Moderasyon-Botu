@@ -97,15 +97,11 @@ async function notifyOwnerAboutGuild(guild, client, Storage) {
 }
 
 function registerGuildInviteNotifications(client, Storage) {
+  // Yalnızca botun gerçekten yeni katıldığı sunucuyu bildir.
+  // Her açılışta guild cache'ini dolaşmak, mevcut tüm sunucular için tekrar DM
+  // gönderilmesine ve gereksiz davet bağlantıları oluşturulmasına neden olur.
   client.on('guildCreate', guild => {
     void notifyOwnerAboutGuild(guild, client, Storage);
-  });
-
-  // Bot yeniden başlatıldığında daha önce bildirilememiş mevcut sunucuları da kontrol et.
-  client.once('clientReady', async () => {
-    for (const guild of client.guilds.cache.values()) {
-      await notifyOwnerAboutGuild(guild, client, Storage);
-    }
   });
 }
 
