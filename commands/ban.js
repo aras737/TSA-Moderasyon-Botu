@@ -1,4 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
+const { emoji } = require('../utils/emojis');
 
 module.exports = {
     requiredPerms: [PermissionFlagsBits.BanMembers],
@@ -58,12 +59,12 @@ module.exports = {
             });
 
             const embed = new EmbedBuilder()
-                .setTitle('✨ TMF | Ban İşlemi Başarılı')
+                .setTitle(emoji('yasaklandi') + ' TMF | Ban İşlemi Başarılı')
                 .setDescription('**' + user.tag + '** sunucudan yasaklandı.')
                 .addFields(
-                    { name: '👤 Kullanıcı', value: user.tag + ' (' + user.id + ')', inline: true },
-                    { name: '🛡️ Yetkili', value: interaction.user.tag, inline: true },
-                    { name: '📝 Sebep', value: reason.slice(0, 1000), inline: false }
+                    { name: emoji('uzaybot_kullanicilar') + ' Kullanıcı', value: user.tag + ' (' + user.id + ')', inline: true },
+                    { name: emoji('Yetkili') + ' Yetkili', value: interaction.user.tag, inline: true },
+                    { name: emoji('Paper') + ' Sebep', value: reason.slice(0, 1000), inline: false }
                 )
                 .setThumbnail(user.displayAvatarURL())
                 .setColor('#ff3333')
@@ -74,11 +75,11 @@ module.exports = {
             // DM gönderimi ban yanıtını geciktirmesin.
             user.send({
                 embeds: [new EmbedBuilder()
-                    .setTitle('✨ TMF | Sunucudan Yasaklandınız')
+                    .setTitle(emoji('yasaklandi') + ' TMF | Sunucudan Yasaklandınız')
                     .setDescription('**' + guild.name + '** sunucusundan yasaklandınız.')
                     .addFields(
                         { name: '📝 Sebep', value: reason.slice(0, 1000) },
-                        { name: 'Banlayan yetkili', value: interaction.user.tag }
+                        { name: emoji('Yetkili') + ' Banlayan yetkili', value: interaction.user.tag }
                     )
                     .setColor('#ff4d4d')
                     .setTimestamp()]
