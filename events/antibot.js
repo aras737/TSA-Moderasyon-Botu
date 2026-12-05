@@ -9,6 +9,16 @@ const { ayarGetir, ayarKaydet } = require('../utils/db');
 const AUDIT_MAX_AGE_MS = 30000;
 const AUDIT_ATTEMPTS = 6;
 const AUDIT_RETRY_MS = 700;
+const EMOJI = {
+    shield: '<:koruma1:1505143174190989352>',
+    warning: '<a:uyari:1505166167189487757>',
+    failed: '<a:baarsz:1505146967817326675>',
+    success: '<a:tik:1505164671081123840>',
+    delete: '<:sil:1505147967907037275>',
+    users: '<:uzaybot_kullanicilar:1505146190973505567>',
+    settings: '<a:acs_ayarlar:1505165015127162994>'
+};
+
 const handledBots = new Set();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -83,23 +93,23 @@ module.exports = client => {
             const owner = await guild.fetchOwner().catch(() => null);
             const inviterText = inviter ? inviter.tag + ' (' + inviter.id + ')' : 'Denetim kaydından doğrulanamadı';
             const embed = new EmbedBuilder()
-                .setTitle(removal.removed ? '🚨 TMF | Yetkisiz Bot Engellendi' : '🆘 TMF | Yetkisiz Bot Tespit Edildi')
+                .setTitle(removal.removed ? EMOJI.delete + ' TMF | Yetkisiz Bot Engellendi' : EMOJI.warning + ' TMF | Yetkisiz Bot Tespit Edildi')
                 .setDescription('Güvenli bot listesinde bulunmayan bir bot sunucuya eklendi.\n\n' +
-                    '**Bot:** ' + (member.user.tag || member.user.username) + ' (' + member.id + ')\n' +
+                    '**' + EMOJI.users + ' Bot:** ' + (member.user.tag || member.user.username) + ' (' + member.id + ')\n' +
                     '**Davet eden:** ' + inviterText + '\n' +
-                    '**Otomatik müdahale:** ' + (removal.removed ? 'Başarılı (' + removal.method + ')' : 'BAŞARISIZ — ' + removal.method) + '\n\n' +
-                    (removal.removed ? 'Bot sunucudan çıkarıldı. Sunucu sahibi onaylarsa güvenli listeye ekleyip yeniden davet edebilir.' : '⚠️ Bot hâlâ sunucuda olabilir. Botun rol sırasını ve Kick Members / Ban Members izinlerini hemen kontrol et.'))
+                    '**' + EMOJI.settings + ' Otomatik müdahale:** ' + (removal.removed ? 'Başarılı (' + removal.method + ')' : 'BAŞARISIZ — ' + removal.method) + '\n\n' +
+                    (removal.removed ? 'Bot sunucudan çıkarıldı. Sunucu sahibi onaylarsa güvenli listeye ekleyip yeniden davet edebilir.' : EMOJI.failed + ' Bot hâlâ sunucuda olabilir. Botun rol sırasını ve Kick Members / Ban Members izinlerini hemen kontrol et.'))
                 .setColor(removal.removed ? '#e74c3c' : '#f1c40f').setTimestamp();
             const row = new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId('antibot_approve_' + member.id + '_' + guild.id).setLabel('Güvenli Listeye Ekle').setStyle(ButtonStyle.Success),
-                new ButtonBuilder().setCustomId('antibot_reject_' + member.id + '_' + guild.id).setLabel('Botu Yasakla').setStyle(ButtonStyle.Danger)
+                new ButtonBuilder().setEmoji('1505164671081123840').setCustomId('antibot_approve_' + member.id + '_' + guild.id).setLabel('Güvenli Listeye Ekle').setStyle(ButtonStyle.Success),
+                new ButtonBuilder().setEmoji('1505147967907037275').setCustomId('antibot_reject_' + member.id + '_' + guild.id).setLabel('Botu Yasakla').setStyle(ButtonStyle.Danger)
             );
             let ownerNotified = false;
             if (owner) {
                 try { await owner.send({ embeds: [embed], components: [row] }); ownerNotified = true; }
                 catch (error) { console.warn('[ANTI-BOT] Sunucu sahibine DM gönderilemedi:', guild.id, error.message); }
             }
-            await logMessage(guild, (removal.removed ? '🚨' : '🆘') + ' **TMF Anti-Bot:** ' + member.user.tag + ' (' + member.id + ') eklendi. Davet eden: ' + inviterText + '. Müdahale: ' + (removal.removed ? removal.method : 'BAŞARISIZ — ' + removal.method) + '. Sahip DM: ' + (ownerNotified ? 'Gönderildi' : 'Gönderilemedi') + '.');
+            await logMessage(guild, (removal.removed ? EMOJI.delete : EMOJI.warning) + ' **TMF Anti-Bot:** ' + member.user.tag + ' (' + member.id + ') eklendi. Davet eden: ' + inviterText + '. Müdahale: ' + (removal.removed ? removal.method : 'BAŞARISIZ — ' + removal.method) + '. Sahip DM: ' + (ownerNotified ? 'Gönderildi' : 'Gönderilemedi') + '.');
             if (!ownerNotified) console.error('[ANTI-BOT] KRİTİK: Sunucu sahibi DM ile bilgilendirilemedi:', guild.id, member.id);
         } catch (error) {
             console.error('[ANTI-BOT] guildMemberAdd işleyicisi hata verdi:', member.guild.id, member.id, error);
@@ -116,17 +126,17 @@ module.exports = client => {
         try {
             await interaction.deferUpdate();
             const guild = await client.guilds.fetch(guildId).catch(() => null);
-            if (!guild) return interaction.followUp({ content: '⚠️ İlgili sunucu bulunamadı veya bot artık sunucuda değil.', flags: MessageFlags.Ephemeral });
+            if (!guild) return interaction.followUp({ content: EMOJI.warning + ' İlgili sunucu bulunamadı veya bot artık sunucuda değil.', flags: MessageFlags.Ephemeral });
             const owner = await guild.fetchOwner().catch(() => null);
             if (!owner || interaction.user.id !== owner.id || interaction.user.id !== guild.ownerId) {
-                return interaction.followUp({ content: '⛔ Bu kararı yalnızca ilgili sunucunun sahibi verebilir.', flags: MessageFlags.Ephemeral });
+                return interaction.followUp({ content: EMOJI.failed + ' Bu kararı yalnızca ilgili sunucunun sahibi verebilir.', flags: MessageFlags.Ephemeral });
             }
             if (decision === 'approve') {
                 const current = ayarGetir(guild.id, 'guvenliBotlar', []);
                 const safeBots = Array.isArray(current) ? [...new Set(current)] : [];
                 if (!safeBots.includes(botId)) safeBots.push(botId);
                 ayarKaydet(guild.id, 'guvenliBotlar', safeBots);
-                const embed = new EmbedBuilder().setTitle('🤖 ✅ TMF | Bot Onaylandı').setDescription(botId + ' güvenli bot listesine eklendi. Bot çıkarıldıysa yeniden davet edebilirsin.').setColor('#2ecc71').setTimestamp();
+                const embed = new EmbedBuilder().setTitle(EMOJI.success + ' TMF | Bot Onaylandı').setDescription(botId + ' güvenli bot listesine eklendi. Bot çıkarıldıysa yeniden davet edebilirsin.').setColor('#2ecc71').setTimestamp();
                 await interaction.editReply({ embeds: [embed], components: [] });
                 await logMessage(guild, '✅ Sunucu sahibi ' + botId + ' ID\'li botu güvenli listeye ekledi.');
                 return;
@@ -134,14 +144,14 @@ module.exports = client => {
             let banned = false;
             try { await guild.bans.create(botId, { reason: 'TMF Anti-Bot: Sunucu sahibi bot eklenmesini reddetti.' }); banned = true; }
             catch (error) { console.error('[ANTI-BOT] Reddedilen bot yasaklanamadı:', error.message); }
-            const embed = new EmbedBuilder().setTitle(banned ? '⛔ TMF | Bot Reddedildi' : '⚠️ TMF | Yasaklama Başarısız')
+            const embed = new EmbedBuilder().setTitle(banned ? EMOJI.delete + ' TMF | Bot Reddedildi' : EMOJI.failed + ' TMF | Yasaklama Başarısız')
                 .setDescription(banned ? botId + ' sunucudan yasaklandı.' : botId + ' yasaklanamadı. Ban Members iznini ve rol sırasını kontrol et.')
                 .setColor(banned ? '#da373c' : '#f1c40f').setTimestamp();
             await interaction.editReply({ embeds: [embed], components: [] });
-            await logMessage(guild, (banned ? '⛔' : '⚠️') + ' Sunucu sahibi ' + botId + ' ID\'li botu reddetti. Yasaklama: ' + (banned ? 'başarılı' : 'başarısız') + '.');
+            await logMessage(guild, (banned ? EMOJI.delete : EMOJI.failed) + ' Sunucu sahibi ' + botId + ' ID\'li botu reddetti. Yasaklama: ' + (banned ? 'başarılı' : 'başarısız') + '.');
         } catch (error) {
             console.error('[ANTI-BOT] Karar etkileşimi hata verdi:', error);
-            const response = { content: '❌ Anti-Bot kararı uygulanırken hata oluştu.', embeds: [], components: [] };
+            const response = { content: EMOJI.failed + ' Anti-Bot kararı uygulanırken hata oluştu.', embeds: [], components: [] };
             if (interaction.deferred || interaction.replied) await interaction.editReply(response).catch(() => {});
             else if (interaction.isRepliable()) await interaction.reply({ ...response, flags: MessageFlags.Ephemeral }).catch(() => {});
         }
