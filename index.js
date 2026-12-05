@@ -74,13 +74,12 @@ function loadCommands() {
 }
 
 function loadEvents() {
-    // Aynı Discord olaylarını iki kez çalıştıran eski modüller bilerek yüklenmez.
-    // Anti-Raid modülünün içeriği ve davranışı bu düzenlemede değiştirilmemiştir.
+    // Anti-Raid müdahalesi tek bir merkezden yönetilir. Eski destructive-guard
+    // aynı olaylara ikinci kez ceza vermemesi için yüklenmez.
     const eventModules = [
         'antibot.js',
         'gelismislog.js',
         'giriscikis.js',
-        'destructive-guard.js',
         'security-monitor.js',
         'korumasistemleri.js'
     ];

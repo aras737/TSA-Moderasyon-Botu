@@ -1,7 +1,7 @@
 name: Node.js checks
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   push:
@@ -20,9 +20,6 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - name: Regenerate lockfile from pinned security updates
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: npm install --package-lock-only --ignore-scripts
       - name: Install dependencies
         run: npm ci
       - name: Check JavaScript syntax
@@ -30,16 +27,3 @@ jobs:
       - name: Block builds with production dependency vulnerabilities
         run: npm audit --omit=dev --audit-level=moderate
 
-      - name: Commit patched dependency lock
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: bash
-        run: |
-          if git diff --quiet -- package-lock.json; then
-            echo "Dependency lock is already up to date."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git commit -m "chore(security): patch vulnerable npm dependencies"
-          git push origin HEAD:main
