@@ -28,7 +28,7 @@ const HIGH_RISK_MASK = HIGH_RISK_PERMISSIONS.reduce(
 function toBitfield(value) {
     if (typeof value === 'bigint') return value;
     if (typeof value === 'number' && Number.isFinite(value)) return BigInt(value);
-    if (typeof value === 'string' && /^\\d+$/.test(value)) return BigInt(value);
+    if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
     return 0n;
 }
 
@@ -43,7 +43,7 @@ function grantsHighRiskPermission(entry, key = 'permissions') {
     return newlyGranted !== 0n;
 }
 
-function getActionRisk(entry) {
+function getActionRisk(entry, guild = null) {
     if (!entry || !Number.isInteger(entry.action)) return null;
 
     switch (entry.action) {
@@ -84,9 +84,20 @@ function getActionRisk(entry) {
         case AuditLogEvent.AutoModerationRuleUpdate:
             return { points: 1, highImpact: false };
 
+        case AuditLogEvent.MemberRoleUpdate: {
+            const added = (Array.isArray(entry.changes) ? entry.changes : [])
+                .find(change => change?.key === '$add')?.new;
+            const grantsPrivilegedRole = Array.isArray(added) && added.some(item => {
+                const role = guild?.roles?.cache?.get(item?.id);
+                return role && HIGH_RISK_PERMISSIONS.some(permission => role.permissions.has(permission));
+            });
+            return grantsPrivilegedRole
+                ? { points: 4, highImpact: true }
+                : { points: 1, highImpact: false };
+        }
+
         case AuditLogEvent.MemberKick:
         case AuditLogEvent.MemberPrune:
-        case AuditLogEvent.MemberRoleUpdate:
         case AuditLogEvent.ChannelOverwriteDelete:
         case AuditLogEvent.MessageBulkDelete:
         case AuditLogEvent.EmojiDelete:
