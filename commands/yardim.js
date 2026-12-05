@@ -34,7 +34,8 @@ module.exports = {
                 if (!command?.data) return null;
                 const data = command.data.toJSON();
                 const icon = COMMAND_ICONS[data.name] || '🔹';
-                const hasEmoji = /^(?:<a?:[A-Za-z0-9_]+:\\d+>|\\p{Extended_Pictographic})/u.test(data.description.trim());
+                const firstCharacter = data.description.trim().codePointAt(0) || 0;
+                const hasEmoji = data.description.trim().startsWith('<') || firstCharacter > 0x2000;
                 const description = hasEmoji ? data.description : icon + ' ' + data.description;
                 return '• /' + data.name + ' — ' + description;
             }).filter(Boolean);
