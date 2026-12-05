@@ -50,6 +50,17 @@ const cosmeticRoleChange = getActionRisk({
 });
 assert.deepEqual(cosmeticRoleChange, { points: 0, highImpact: false });
 
+const privilegedRole = {
+    permissions: { has: permission => permission === PermissionFlagsBits.Administrator }
+};
+const roleAssignment = getActionRisk({
+    action: AuditLogEvent.MemberRoleUpdate,
+    changes: [{ key: '$add', new: [{ id: 'admin-role' }] }]
+}, {
+    roles: { cache: new Map([['admin-role', privilegedRole]]) }
+});
+assert.deepEqual(roleAssignment, { points: 4, highImpact: true });
+
 const expired = evaluateRisk([
     { timestamp: 1000, points: SCORE_THRESHOLD, highImpact: true },
     { timestamp: 1001, points: SCORE_THRESHOLD, highImpact: true }
