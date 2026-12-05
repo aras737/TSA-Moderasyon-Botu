@@ -119,8 +119,10 @@ module.exports = client => {
         }
     });
 
-    client.on('interactionCreate', async interaction => {
-        if (!interaction.isButton() || !interaction.customId.startsWith('antibot_')) return;
+    // Ana interactionCreate yönlendiricisi bu kalıcı butonları tek noktadan işler.
+    // Ayrı bir EventEmitter listener'ı, ana yönlendiricinin "tanınmadı" yanıtıyla yarışıyordu.
+    client.antibotInteractionHandler = async interaction => {
+        if (!interaction.isButton() || !interaction.customId.startsWith('antibot_')) return false;
         const [, decision, botId, guildId] = interaction.customId.split('_');
         if (!['approve', 'reject'].includes(decision) || !botId || !guildId) return;
         try {
@@ -155,5 +157,6 @@ module.exports = client => {
             if (interaction.deferred || interaction.replied) await interaction.editReply(response).catch(() => {});
             else if (interaction.isRepliable()) await interaction.reply({ ...response, flags: MessageFlags.Ephemeral }).catch(() => {});
         }
-    });
+        return true;
+    };
 };
