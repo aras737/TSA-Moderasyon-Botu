@@ -3,6 +3,15 @@
 const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
 const { emoji } = require('../utils/emojis');
 
+const COMMAND_ICONS = Object.freeze({
+    ban: '🔨', banlist: '📋', datastore: '💾', 'destek-kur': '🎫',
+    duyuru: '📢', grup_listele: '👥', kick: '👢', koruma: '🛡️',
+    'kullanici-bilgi': '👤', log: '📋', mute: '🔇', ping: '🏓',
+    'roblox-oyun': '🎮', 'rutbe-degistir': '🎖️', 'ses-paneli-kur': '🔊',
+    sil: '🗑️', 'sunucu-bilgi': '🏠', tamyasakla: '🌐', unmute: '🔊',
+    kanal: '🔒', rol: '🎭', uyar: '⚠️', 'uyari-gecmisi': '📜', yardim: '❔'
+});
+
 const GROUPS = [
     { title: '🛡️ Moderasyon', names: ['ban', 'kick', 'mute', 'unmute', 'uyar', 'uyari-gecmisi', 'banlist', 'sil'] },
     { title: '🔐 Güvenlik ve Kanal', names: ['koruma', 'kanal', 'log', 'tamyasakla'] },
@@ -24,7 +33,10 @@ module.exports = {
                 const command = commands.get(name);
                 if (!command?.data) return null;
                 const data = command.data.toJSON();
-                return '• /' + data.name + ' — ' + data.description;
+                const icon = COMMAND_ICONS[data.name] || '🔹';
+                const hasEmoji = /^(?:<a?:[A-Za-z0-9_]+:\\d+>|\\p{Extended_Pictographic})/u.test(data.description.trim());
+                const description = hasEmoji ? data.description : icon + ' ' + data.description;
+                return '• /' + data.name + ' — ' + description;
             }).filter(Boolean);
 
             if (lines.length) fields.push({
