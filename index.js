@@ -333,6 +333,16 @@ client.on('interactionCreate', async interaction => {
         }
 
         if (interaction.isMessageComponent() || interaction.isModalSubmit()) {
+            // Kalıcı Anti-Bot DM butonları komutlardan önce ve yalnızca bir kez yönlendirilir.
+            if (
+                interaction.isButton() &&
+                interaction.customId.startsWith('antibot_') &&
+                typeof client.antibotInteractionHandler === 'function'
+            ) {
+                const handled = await client.antibotInteractionHandler(interaction);
+                if (handled || interaction.replied || interaction.deferred) return;
+            }
+
             for (const command of client.commands.values()) {
                 if (typeof command.interactionHandler !== 'function') continue;
                 if (interaction.replied || interaction.deferred) break;
