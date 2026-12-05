@@ -96,10 +96,18 @@ function getActionRisk(entry, guild = null) {
                 : { points: 1, highImpact: false };
         }
 
+        // Manuel kullanıcıların toplu kick/prune ve kanal izni kaldırma
+        // işlemleri de yıkıcı saldırı zincirine dahil edilir.
         case AuditLogEvent.MemberKick:
+            return { points: 2, highImpact: true };
+
         case AuditLogEvent.MemberPrune:
+            return { points: 4, highImpact: true };
+
         case AuditLogEvent.ChannelOverwriteDelete:
         case AuditLogEvent.MessageBulkDelete:
+            return { points: 2, highImpact: true };
+
         case AuditLogEvent.EmojiDelete:
         case AuditLogEvent.StickerDelete:
             return { points: 1, highImpact: false };
