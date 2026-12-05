@@ -94,14 +94,54 @@ function emojiData(name) {
   return found ? { id: found.id, name: found.name } : null;
 }
 
+const GLYPH_ALIASES = Object.freeze([
+  [/🛡️/g, 'koruma1'],
+  [/⚠️/g, 'uyari'],
+  [/❌/g, 'baarsz'],
+  [/(?:✅|✔️?|☑️)/g, 'tik'],
+  [/🗑️/g, 'sil'],
+  [/🔨/g, 'yasaklandi'],
+  [/🎫/g, 'bilet'],
+  [/🔊/g, 'Ses'],
+  [/📢/g, 'megafon'],
+  [/📡/g, 'antena'],
+  [/🏓/g, 'Ping_Pong'],
+  [/📋/g, 'clip_board'],
+  [/👥/g, 'uzaybot_kullanicilar'],
+  [/🔗/g, 'Discord_Link'],
+  [/🆔/g, 'n_id'],
+  [/👑/g, 'tac'],
+  [/🔄/g, 'change'],
+  [/📅/g, 'elner_tarih'],
+  [/⚙️/g, 'acs_ayarlar'],
+  [/🎭/g, 'RolsimgesiMasterNetworkz172'],
+  [/📄/g, 'Paper'],
+  [/🚀/g, 'Logo_Boosts'],
+  [/🌐/g, 'global'],
+  [/🎖️/g, 'rol'],
+  [/📥/g, 'join_join'],
+  [/📤/g, 'Leave_Leave'],
+  [/💬/g, 'uzaybot_mesaj'],
+  [/🌟/g, 'mor_yildiz'],
+  [/⏱️/g, 'duration'],
+  [/🔒/g, 'riva_kilit'],
+  [/📂/g, 'appEmoji_kategori'],
+  [/🎵/g, 'music']
+]);
+
 function replaceLegacyEmojis(text) {
-  return String(text)
-    .replace(/<a?:([A-Za-z0-9_]+):(\d+)>/g, (match, oldName, id) => {
-      const name = ALIASES[id] || oldName;
-      return emoji(name);
-    })
-    // Başarı/onay işaretlerinin tamamında sunucudaki özel :tik: emojisini kullan.
-    .replace(/(?:✅|✔️?|☑️)/g, () => emoji('tik'));
+  let output = String(text).replace(/<a?:([A-Za-z0-9_]+):(\d+)>/g, (match, oldName, id) => {
+    const name = ALIASES[id] || oldName;
+    return emoji(name);
+  });
+
+  // Mesaj ve embed metinlerindeki standart ikonları TMF özel emojilerine
+  // çevirir. Emoji uygulamada yoksa emoji() aynı anlamdaki Unicode yedeğini döndürür.
+  for (const [pattern, name] of GLYPH_ALIASES) {
+    output = output.replace(pattern, () => emoji(name));
+  }
+
+  return output;
 }
 
 module.exports = { emoji, emojiData, loadApplicationEmojis, replaceLegacyEmojis, FALLBACKS, ALIASES };
