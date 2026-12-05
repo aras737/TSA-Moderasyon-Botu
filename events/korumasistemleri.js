@@ -362,7 +362,7 @@ module.exports = client => {
             if (ayarGetir(guild.id, 'guardAktif', false) !== true) return;
             suspectGuildUntil.set(guild.id, Date.now() + SUSPECT_BACKUP_PAUSE_MS);
 
-            const risk = getActionRisk(entry);
+            const risk = getActionRisk(entry, guild);
             if (!risk || risk.points <= 0) return;
 
             await guardKontrol(guild, executorId, eylem, risk);
