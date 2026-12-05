@@ -76,8 +76,10 @@ module.exports = client => {
                 return;
             }
 
-            // Sunucu sahibinin eklediği botları otomatik engelleme.
+            // Sunucu sahibi ve sahibin açıkça güvenilir listeye aldığı yetkililer bot ekleyebilir.
             if (inviter.id === guild.ownerId) return;
+            const trustedUsers = ayarGetir(guild.id, 'guvenliKullanicilar', []);
+            if (Array.isArray(trustedUsers) && trustedUsers.includes(inviter.id)) return;
 
             const owner = await guild.fetchOwner().catch(() => null);
             if (!owner) {
