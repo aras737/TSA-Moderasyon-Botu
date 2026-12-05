@@ -65,8 +65,8 @@ module.exports = client => {
     const cleanupInterval = setInterval(() => {
         const now = Date.now();
 
-        for (const [key, timestamps] of userActions.entries()) {
-            const active = timestamps.filter(timestamp => now - timestamp < WINDOW_MS);
+        for (const [key, actions] of userActions.entries()) {
+            const active = evaluateRisk(actions, now).recent;
             if (active.length) userActions.set(key, active);
             else userActions.delete(key);
         }
