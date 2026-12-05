@@ -279,11 +279,23 @@ module.exports = client => {
             (Array.isArray(trustedBots) && trustedBots.includes(executorId));
     }
 
-    async function guardKontrol(guild, executorId, eylem, risk) {
+    async function guardKontrol(guild, executorId, eylem, risk, isBotActor = false) {
         if (!executorId || executorId === client.user.id || executorId === guild.ownerId) return;
-        if (isTrustedExecutor(guild.id, executorId)) return;
+        // Güvenli bot listesi yalnızca sunucuya katılma onayıdır; Guard muafiyeti değildir.
+        // Onaylanan botun manuel komutu veya otomatik görevi aynı şekilde denetlenir.
+        if (!isBotActor && isTrustedExecutor(guild.id, executorId)) return;
         if (ayarGetir(guild.id, 'guardAktif', false) !== true) return;
         if (activeGuilds.has(guild.id) || !risk || risk.points <= 0) return;
+
+        // Bot kaynaklı yüksek etkili bir işlemde seri saldırı eşiğini bekleme.
+        // Discord Audit Log olayı işlemden sonra gelir; en erken bu noktada botu çıkarıp kurtarma başlatabiliriz.
+        if (isBotActor && risk.highImpact === true) {
+            suspectGuildUntil.set(guild.id, Date.now() + SUSPECT_BACKUP_PAUSE_MS);
+            console.warn('[GUARD] BOT HIGH-IMPACT ACTION: guild=' + guild.id +
+                ' actor=' + executorId + ' action=' + eylem + ' — immediate lockdown');
+            await lockdown(guild, executorId, eylem, risk.points);
+            return;
+        }
 
         const now = Date.now();
         suspectGuildUntil.set(guild.id, now + SUSPECT_BACKUP_PAUSE_MS);
@@ -365,7 +377,8 @@ module.exports = client => {
             const risk = getActionRisk(entry, guild);
             if (!risk || risk.points <= 0) return;
 
-            await guardKontrol(guild, executorId, eylem, risk);
+            const isBotActor = Boolean(entry.executor?.bot);
+            await guardKontrol(guild, executorId, eylem, risk, isBotActor);
         } catch (error) {
             console.error('[GUARD] Audit gateway olayı işlenemedi:', error);
         }
