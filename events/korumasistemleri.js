@@ -1,6 +1,7 @@
 const { EmbedBuilder, AuditLogEvent, PermissionFlagsBits } = require('discord.js');
 const { ayarGetir, ayarKaydet } = require('../utils/db');
 const { yedekAl, yedektenGeriYukle } = require('../services/sunucuYedek');
+const { WINDOW_MS, SCORE_THRESHOLD, getActionRisk, evaluateRisk } = require('../utils/guard-policy');
 
 module.exports = client => {
     const userActions = new Map();
@@ -9,8 +10,6 @@ module.exports = client => {
     const consumedAuditEntries = new Map();
 
     const YEDEK_ARALIGI_MS = 60 * 1000;
-    const WINDOW_MS = 1000;
-    const THRESHOLD = 5;
     const GUILD_COOLDOWN_MS = 15000;
     const SUSPECT_BACKUP_PAUSE_MS = 30000;
 
@@ -98,7 +97,8 @@ module.exports = client => {
             .setTitle('🚨 TMF | GUARD MÜDAHALESİ')
             .setDescription(
                 '**Saldırgan:** `' + executorId + '`\n' +
-                '**İşlem:** ' + count + ' kez ' + eylem + '\n' +
+                '**Risk skoru:** ' + count + ' / ' + SCORE_THRESHOLD + '\n' +
+                '**Son tetikleyici:** ' + eylem + '\n' +
                 '**Son güvenli yedek:** ' + (restoreResult?.alinmaZamani || 'Kullanılamadı') + '\n' +
                 '**Geri yükleme:** ' + status + warnings
             )
@@ -158,40 +158,57 @@ module.exports = client => {
 
     async function removeAttacker(guild, executorId) {
         if (executorId === guild.ownerId || executorId === client.user.id) {
-            return 'Sunucu sahibi veya bot olduğu için otomatik uzaklaştırma uygulanmadı.';
+            return 'Sunucu sahibi veya bot olduğu için otomatik müdahale uygulanmadı.';
         }
 
         const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
-        if (!botMember) return 'Bot üyelik bilgisi alınamadığı için saldırgan uzaklaştırılamadı.';
+        if (!botMember) return 'Bot üyelik bilgisi alınamadığı için saldırgan sınırlandırılamadı.';
 
         const targetMember = await guild.members.fetch(executorId).catch(() => null);
-
-        if (targetMember && botMember.roles.highest.comparePositionTo(targetMember.roles.highest) <= 0) {
-            return 'Saldırganın rolü botun rolüne eşit/yüksek. Discord rol hiyerarşisi nedeniyle uzaklaştırılamadı.';
+        if (!targetMember) {
+            return 'İşlemi yapan hesap sunucuda bulunamadı; manuel inceleme gerekiyor.';
         }
 
-        if (botMember.permissions.has(PermissionFlagsBits.BanMembers)) {
-            try {
-                await guild.members.ban(executorId, {
-                    reason: 'TMF Anti-Raid: ' + THRESHOLD + ' veya daha fazla korunan işlem / ' + WINDOW_MS + ' ms'
-                });
-                return 'Saldırgan sunucudan yasaklandı.';
-            } catch (error) {
-                console.error('[GUARD] Ban başarısız:', error.message);
+        if (targetMember.user.bot) {
+            if (!targetMember.kickable || !botMember.permissions.has(PermissionFlagsBits.KickMembers)) {
+                return 'Şüpheli bot bulundu ancak rol/izin nedeniyle sunucudan çıkarılamadı.';
             }
+            await targetMember.kick('TMF Anti-Raid: doğrulanmış yüksek riskli saldırı dizisi');
+            return 'Şüpheli bot sunucudan çıkarıldı.';
         }
 
-        if (targetMember?.kickable && botMember.permissions.has(PermissionFlagsBits.KickMembers)) {
-            try {
-                await targetMember.kick('TMF Anti-Raid: şüpheli toplu sunucu işlemi');
-                return 'Ban başarısız olduğu için saldırgan sunucudan atıldı (kick).';
-            } catch (error) {
-                console.error('[GUARD] Kick başarısız:', error.message);
-                return 'Ban/kick başarısız: ' + error.message;
-            }
+        const dangerousPermissions = [
+            PermissionFlagsBits.Administrator,
+            PermissionFlagsBits.ManageGuild,
+            PermissionFlagsBits.ManageChannels,
+            PermissionFlagsBits.ManageRoles,
+            PermissionFlagsBits.ManageWebhooks,
+            PermissionFlagsBits.BanMembers,
+            PermissionFlagsBits.KickMembers,
+            PermissionFlagsBits.ManageMessages,
+            PermissionFlagsBits.MentionEveryone,
+            PermissionFlagsBits.ModerateMembers,
+            PermissionFlagsBits.ManageGuildExpressions
+        ];
+
+        const dangerousRoles = targetMember.roles.cache.filter(role =>
+            role.id !== guild.id &&
+            !role.managed &&
+            botMember.roles.highest.comparePositionTo(role) > 0 &&
+            dangerousPermissions.some(permission => role.permissions.has(permission))
+        );
+
+        if (!dangerousRoles.size) {
+            return 'Hesap tespit edildi ancak botun güvenle kaldırabileceği yüksek yetkili rol bulunamadı; ban uygulanmadı.';
         }
 
-        return 'Saldırgan tespit edildi ancak botta yeterli Ban/Kick izni veya rol üstünlüğü yok.';
+        await targetMember.roles.remove(
+            dangerousRoles,
+            'TMF Anti-Raid: yüksek riskli ve tekrarlanan yıkıcı işlem dizisi'
+        );
+
+        return 'Saldırganın yüksek yetkili rolleri karantinaya alındı: ' +
+            dangerousRoles.map(role => role.name).join(', ');
     }
 
     async function lockdown(guild, executorId, eylem, count) {
@@ -255,23 +272,45 @@ module.exports = client => {
         }
     }
 
-    async function guardKontrol(guild, executorId, eylem, actionWeight = 1) {
+    function isTrustedExecutor(guildId, executorId) {
+        const trustedUsers = ayarGetir(guildId, 'guvenliKullanicilar', []);
+        const trustedBots = ayarGetir(guildId, 'guvenliBotlar', []);
+        return (Array.isArray(trustedUsers) && trustedUsers.includes(executorId)) ||
+            (Array.isArray(trustedBots) && trustedBots.includes(executorId));
+    }
+
+    async function guardKontrol(guild, executorId, eylem, risk) {
         if (!executorId || executorId === client.user.id || executorId === guild.ownerId) return;
+        if (isTrustedExecutor(guild.id, executorId)) return;
         if (ayarGetir(guild.id, 'guardAktif', false) !== true) return;
-        if (activeGuilds.has(guild.id)) return;
+        if (activeGuilds.has(guild.id) || !risk || risk.points <= 0) return;
 
         const now = Date.now();
         suspectGuildUntil.set(guild.id, now + SUSPECT_BACKUP_PAUSE_MS);
 
         const key = guild.id + ':' + executorId;
-        const actions = (userActions.get(key) || []).filter(timestamp => now - timestamp < WINDOW_MS);
-        const weight = Math.max(1, Math.min(THRESHOLD, Number(actionWeight) || 1));
-        for (let i = 0; i < weight; i++) actions.push(now);
-        userActions.set(key, actions);
+        const actions = userActions.get(key) || [];
+        actions.push({
+            timestamp: now,
+            points: risk.points,
+            highImpact: risk.highImpact === true,
+            action: eylem
+        });
 
-        if (actions.length >= THRESHOLD) {
+        const evaluation = evaluateRisk(actions, now);
+        if (evaluation.recent.length) userActions.set(key, evaluation.recent);
+        else userActions.delete(key);
+
+        if (evaluation.trigger) {
             userActions.delete(key);
-            await lockdown(guild, executorId, eylem, actions.length);
+            console.warn(
+                '[GUARD] Yüksek riskli saldırı dizisi: guild=' + guild.id +
+                ' actor=' + executorId +
+                ' score=' + evaluation.points +
+                ' highImpact=' + evaluation.highImpactCount +
+                ' last=' + eylem
+            );
+            await lockdown(guild, executorId, eylem, evaluation.points);
         }
     }
 
@@ -323,10 +362,10 @@ module.exports = client => {
             if (ayarGetir(guild.id, 'guardAktif', false) !== true) return;
             suspectGuildUntil.set(guild.id, Date.now() + SUSPECT_BACKUP_PAUSE_MS);
 
-            const removedMembers = eylem === 'Toplu üye temizleme'
-                ? Number(entry.extra?.membersRemoved || 1)
-                : 1;
-            await guardKontrol(guild, executorId, eylem, removedMembers);
+            const risk = getActionRisk(entry);
+            if (!risk || risk.points <= 0) return;
+
+            await guardKontrol(guild, executorId, eylem, risk);
         } catch (error) {
             console.error('[GUARD] Audit gateway olayı işlenemedi:', error);
         }
