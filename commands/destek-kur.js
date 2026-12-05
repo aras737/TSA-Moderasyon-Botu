@@ -79,50 +79,32 @@ module.exports = {
                 return interaction.editReply({ content: '⚠️ Girilen rollerden biri bu sunucuda bulunamadı. Rol etiketlerini kontrol et.' });
             }
 
-            console.log('[DESTEK-KUR] Bot üye/izin bilgisi hazırlanıyor');
-            let botMember =
+            console.log('[DESTEK-KUR] Sunucu izinleri kontrol ediliyor');
+            // Cache'de varsa izinleri doğrudan doğrula. Cache'de yoksa ayrı bir
+            // bot-üye API sorgusu başlatma; Discord yazma işlemleri izinleri doğrular.
+            const botMember =
                 interaction.guild.members.me ||
                 interaction.guild.members.cache.get(interaction.client.user.id) ||
                 null;
-
-            // Cache'de bulunmayan bot üyesi için Discord API çağrısını sonsuza kadar bekleme.
-            if (!botMember) {
-                console.log('[DESTEK-KUR] Bot üyesi cache içinde yok; Discord API üzerinden sınırlı sorgu başlatılıyor');
-                try {
-                    botMember = await withTimeout(
-                        interaction.guild.members.fetchMe(),
-                        7000,
-                        'Bot sunucu üyesi/izin sorgulaması'
-                    );
-                } catch (memberError) {
-                    console.error('[DESTEK-KUR] Bot üye bilgisi alınamadı:', memberError);
-                }
-            }
-
-            if (!botMember) {
-                return interaction.editReply({
-                    content: '⚠️ Botun bu sunucudaki üye/izin bilgisi Discord üzerinden alınamadı. Botu sunucudan çıkarıp yeniden davet etmeden önce botun sunucuda bulunduğunu ve Sunucuyu Yönet/Kanalları Yönet izinlerini kontrol edin.'
-                });
-            }
-
-            console.log('[DESTEK-KUR] Bot üye bilgisi hazır; kanal izinleri hesaplanıyor');
-            const panelPermissions = biletKanali.permissionsFor(botMember);
-            const logPermissions = logKanali.permissionsFor(botMember);
+            const panelPermissions = botMember ? biletKanali.permissionsFor(botMember) : null;
+            const logPermissions = botMember ? logKanali.permissionsFor(botMember) : null;
             const everyonePanelPermissions = biletKanali.permissionsFor(interaction.guild.roles.everyone);
-            console.log('[DESTEK-KUR] Kanal izinleri hesaplandı');
+            console.log(`[DESTEK-KUR] İzin verileri hazır | botCache=${Boolean(botMember)}`);
             const requiredChannelPermissions = [
                 PermissionsBitField.Flags.ViewChannel,
                 PermissionsBitField.Flags.SendMessages,
                 PermissionsBitField.Flags.EmbedLinks
             ];
-            if (!botMember ||
-                !botMember.permissions.has(PermissionsBitField.Flags.ManageChannels) ||
-                !biletKanali.isTextBased?.() ||
+            if (!biletKanali.isTextBased?.() ||
                 !everyonePanelPermissions?.has(PermissionsBitField.Flags.ViewChannel) ||
                 !everyonePanelPermissions.has(PermissionsBitField.Flags.ReadMessageHistory) ||
-                !requiredChannelPermissions.every(permission => panelPermissions?.has(permission)) ||
-                !logKanali.isTextBased?.() ||
-                !requiredChannelPermissions.every(permission => logPermissions?.has(permission))) {
+                (botMember && (
+                    !botMember.permissions.has(PermissionsBitField.Flags.ManageChannels) ||
+                    !requiredChannelPermissions.every(permission => panelPermissions?.has(permission)) ||
+                    !logKanali.isTextBased?.() ||
+                    !requiredChannelPermissions.every(permission => logPermissions?.has(permission))
+                )) ||
+                !logKanali.isTextBased?.()) {
                 return interaction.editReply({
                     content: '⛔ Destek paneli görünürlüğü veya bot izinleri uygun değil. Panel kanalında @everyone için Kanalı Görüntüle ve Mesaj Geçmişini Oku açık olmalı; botta ayrıca Kanalları Yönet, Mesaj Gönder ve Embed Bağlantıları izinleri bulunmalı. Log kanalında da botun Görüntüle, Mesaj Gönder ve Embed Bağlantıları izinlerini aç.'
                 });
@@ -314,17 +296,14 @@ module.exports = {
 
                 const kanalAdi = `${info.prefix}-${interaction.user.username.substring(0, 10)}`.toLowerCase();
 
-                const botMember = interaction.guild.members.me || await interaction.guild.members.fetchMe().catch(() => null);
-                if (!botMember) {
-                    return interaction.editReply({ content: '❌ Bot üye bilgisi alınamadı. Bilet kanalı oluşturulmadı.' });
-                }
-                const ticketLogChannel = await interaction.guild.channels.fetch(logID).catch(() => null);
-                const logPermissions = ticketLogChannel?.permissionsFor(botMember);
-                if (!ticketLogChannel?.isTextBased?.() ||
-                    !logPermissions?.has(PermissionsBitField.Flags.ViewChannel) ||
-                    !logPermissions.has(PermissionsBitField.Flags.SendMessages) ||
-                    !logPermissions.has(PermissionsBitField.Flags.EmbedLinks)) {
-                    return interaction.editReply({ content: '⚠️ Destek log kanalı bulunamadı veya botun mesaj/embed izni yok. Yönetici paneli yeniden kurmalı.' });
+                const botId = interaction.client.user.id;
+                const ticketLogChannel = await withTimeout(
+                    interaction.guild.channels.fetch(logID).catch(() => null),
+                    7000,
+                    'Destek log kanalı sorgulaması'
+                );
+                if (!ticketLogChannel?.isTextBased?.()) {
+                    return interaction.editReply({ content: '⚠️ Destek log kanalı bulunamadı veya artık metin kanalı değil. Yönetici paneli yeniden kurmalı.' });
                 }
 
                 const izinler = [
@@ -344,7 +323,7 @@ module.exports = {
                     },
                     {
                         // @everyone engellense bile bot oluşturduğu bileti görebilmeli ve yönetebilmeli.
-                        id: botMember.id,
+                        id: botId,
                         allow: [
                             PermissionsBitField.Flags.ViewChannel,
                             PermissionsBitField.Flags.SendMessages,
