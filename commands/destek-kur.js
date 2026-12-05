@@ -79,10 +79,37 @@ module.exports = {
                 return interaction.editReply({ content: '⚠️ Girilen rollerden biri bu sunucuda bulunamadı. Rol etiketlerini kontrol et.' });
             }
 
-            const botMember = interaction.guild.members.me || await interaction.guild.members.fetchMe().catch(() => null);
-            const panelPermissions = botMember ? biletKanali.permissionsFor(botMember) : null;
-            const logPermissions = botMember ? logKanali.permissionsFor(botMember) : null;
+            console.log('[DESTEK-KUR] Bot üye/izin bilgisi hazırlanıyor');
+            let botMember =
+                interaction.guild.members.me ||
+                interaction.guild.members.cache.get(interaction.client.user.id) ||
+                null;
+
+            // Cache'de bulunmayan bot üyesi için Discord API çağrısını sonsuza kadar bekleme.
+            if (!botMember) {
+                console.log('[DESTEK-KUR] Bot üyesi cache içinde yok; Discord API üzerinden sınırlı sorgu başlatılıyor');
+                try {
+                    botMember = await withTimeout(
+                        interaction.guild.members.fetchMe(),
+                        7000,
+                        'Bot sunucu üyesi/izin sorgulaması'
+                    );
+                } catch (memberError) {
+                    console.error('[DESTEK-KUR] Bot üye bilgisi alınamadı:', memberError);
+                }
+            }
+
+            if (!botMember) {
+                return interaction.editReply({
+                    content: '⚠️ Botun bu sunucudaki üye/izin bilgisi Discord üzerinden alınamadı. Botu sunucudan çıkarıp yeniden davet etmeden önce botun sunucuda bulunduğunu ve Sunucuyu Yönet/Kanalları Yönet izinlerini kontrol edin.'
+                });
+            }
+
+            console.log('[DESTEK-KUR] Bot üye bilgisi hazır; kanal izinleri hesaplanıyor');
+            const panelPermissions = biletKanali.permissionsFor(botMember);
+            const logPermissions = logKanali.permissionsFor(botMember);
             const everyonePanelPermissions = biletKanali.permissionsFor(interaction.guild.roles.everyone);
+            console.log('[DESTEK-KUR] Kanal izinleri hesaplandı');
             const requiredChannelPermissions = [
                 PermissionsBitField.Flags.ViewChannel,
                 PermissionsBitField.Flags.SendMessages,
@@ -124,10 +151,11 @@ module.exports = {
             );
 
             console.log(`[DESTEK-KUR] Panel gönderimi başladı | channel=${biletKanali.id}`);
-            const panelSend = await Promise.race([
+            const panelSend = await withTimeout(
                 biletKanali.send({ embeds: [anaEmbed], components: [row] }),
-                new Promise((_, reject) => setTimeout(() => reject(new Error('Panel mesajı gönderimi 12 saniyede tamamlanmadı.')), 12000))
-            ]);
+                12000,
+                'Panel mesajı gönderimi'
+            );
             console.log(`[DESTEK-KUR] Panel gönderildi | message=${panelSend.id}`);
             ayarKaydet(interaction.guild.id, 'destekRolleri', rolIDleri);
             ayarKaydet(interaction.guild.id, 'logKanaliDestek', logKanali.id);
