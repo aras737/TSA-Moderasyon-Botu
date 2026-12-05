@@ -10,6 +10,6 @@ assert.match(source, /everyonePanelPermissions = biletKanali\.permissionsFor\(in
 assert.match(source, /everyonePanelPermissions\?\.has\(PermissionsBitField\.Flags\.ViewChannel\)/);
 assert.match(source, /everyonePanelPermissions\.has\(PermissionsBitField\.Flags\.ReadMessageHistory\)/);
 assert.match(source, /botMember\.permissions\.has\(PermissionsBitField\.Flags\.ManageChannels\)/);
-assert.match(source, /panel kanalında @everyone için Kanalı Görüntüle/);
+assert.match(source, /Panel kanalında @everyone için Kanalı Görüntüle/);
 
 console.log('TMF support panel public-visibility regression tests passed.');
