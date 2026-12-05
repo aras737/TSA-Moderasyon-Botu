@@ -16,7 +16,9 @@ Kod, `DATA_DIR` tanımlandığında JSON verisini bu dizinde saklar. Disk ekleme
 - `BOT_OWNER_ID`: Bot sahibinin sayısal Discord kullanıcı ID'si. Açılış bildirimleri ve `/tamyasakla` onay DM'leri bu hesaba gönderilir. Boş veya geçersizse ilgili özellik güvenli biçimde atlanır.
 - `/tamyasakla`: Sunucu yöneticileri talep oluşturabilir; küresel ban yalnızca `BOT_OWNER_ID` hesabı DM üzerinden onay verirse uygulanır. Süresi dolan talepler açılışta ve yeni talep oluşturulurken temizlenir. Bekleyen talepler `Storage` içinde tutulur.
 - Anti-Raid'i açmadan önce bot rolünü, sunucudaki saldırı amaçlı kullanılabilecek yüksek yetkili rollerin üzerine taşı. `/koruma durum` eksik izinleri, rol sıralaması sorunlarını ve bloke olmuş kurtarma yedeğini gösterir.
-- Anti-Raid, 1 saniye içinde aynı kullanıcıdan 5 korunan denetim işlemi algılandığında müdahale eder. Sunucu sahibine karşı botlar işlem yapamaz; bot rolünün üzerindeki roller de Discord hiyerarşisi nedeniyle yönetilemez.
+- Anti-Raid, son 10 saniyedeki denetim kayıtlarını risk puanıyla değerlendirir. Otomatik müdahale için en az 8 risk puanı ve en az 2 yüksek etkili olay gerekir. Kanal/rol silme, kanal açma, toplu ban ve kritik izin yükseltmeleri yüksek riskli olaylardır; sıradan rol görünümü değişiklikleri tek başına alarm oluşturmaz. Güvenilir listeler bu otomatik müdahaleden muaf tutulur; kritik yetki değişiklikleri ayrıca güvenlik günlüğünde raporlanabilir.
+- Güvenilir kullanıcı/bot listelerini yalnızca sunucu sahibi yönetebilir: `/koruma guvenli-kullanici-ekle`, `/koruma guvenli-kullanici-sil`, `/koruma guvenli-bot-ekle`, `/koruma guvenli-bot-sil`. Güvenilir kullanıcılar güvenilmeyen botları davet ettiklerinde Anti-Bot otomatik engelleme uygulamaz.
+- Otomatik müdahale hesabı kalıcı olarak banlamaz; yüksek yetkili rolleri karantinaya alır veya saldırgan botu çıkarır, ardından son güvenli sunucu yedeğini geri yüklemeyi dener. Yedek/geri yükleme hatası `/koruma durum` ekranında kontrol edilmelidir.
 - `/sureli-duyuru` komutu kaldırılmıştır. Yeniden dağıtım ve bot yeniden başlatıldığında zamanlayıcı gerektiren bir duyuru hizmeti çalışmaz.
 
 ## Application Emojis
