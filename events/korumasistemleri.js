@@ -272,23 +272,18 @@ module.exports = client => {
         }
     }
 
-    function isTrustedExecutor(guildId, executorId) {
-        const trustedUsers = ayarGetir(guildId, 'guvenliKullanicilar', []);
-        const trustedBots = ayarGetir(guildId, 'guvenliBotlar', []);
-        return (Array.isArray(trustedUsers) && trustedUsers.includes(executorId)) ||
-            (Array.isArray(trustedBots) && trustedBots.includes(executorId));
-    }
-
     async function guardKontrol(guild, executorId, eylem, risk, isBotActor = false) {
         if (!executorId || executorId === client.user.id || executorId === guild.ownerId) return;
-        // Güvenli bot listesi yalnızca sunucuya katılma onayıdır; Guard muafiyeti değildir.
-        // Onaylanan botun manuel komutu veya otomatik görevi aynı şekilde denetlenir.
-        if (!isBotActor && isTrustedExecutor(guild.id, executorId)) return;
+        // Güvenli kullanıcı/bot listeleri Guard muafiyeti vermez.
+        // Ele geçirilmiş yönetici hesabı da manuel işlem yaparak saldırabilir.
+        // Bu nedenle tüm botlar ve gerçek kullanıcılar aynı risk hattından geçer.
         if (ayarGetir(guild.id, 'guardAktif', false) !== true) return;
         if (activeGuilds.has(guild.id) || !risk || risk.points <= 0) return;
 
-        // Bot kaynaklı yüksek etkili bir işlemde seri saldırı eşiğini bekleme.
-        // Discord Audit Log olayı işlemden sonra gelir; en erken bu noktada botu çıkarıp kurtarma başlatabiliriz.
+        // Botun tek yüksek etkili eyleminde hemen; gerçek kullanıcıda ise
+        // aşağıdaki çoklu-olay risk eşiğinde müdahale edilir. Böylece tek bir
+        // meşru kanal/rol işlemi yüzünden yönetici hesabı otomatik karantinaya alınmaz.
+        // Discord Audit Log işlemin ardından gelir; önceden engelleme garantisi yoktur.
         if (isBotActor && risk.highImpact === true) {
             suspectGuildUntil.set(guild.id, Date.now() + SUSPECT_BACKUP_PAUSE_MS);
             console.warn('[GUARD] BOT HIGH-IMPACT ACTION: guild=' + guild.id +
