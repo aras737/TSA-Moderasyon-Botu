@@ -40,7 +40,9 @@ module.exports = {
         ),
     
     async execute(interaction) {
+        console.log(`[DESTEK-KUR] Başladı | guild=${interaction.guildId} | interaction=${interaction.id}`);
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        console.log(`[DESTEK-KUR] Etkileşim onaylandı | ${interaction.id}`);
         try {
             const rollerInput = interaction.options.getString('yetkili-roller', true);
             const logKanali = interaction.options.getChannel('log-kanali', true);
@@ -51,7 +53,9 @@ module.exports = {
                 return interaction.editReply({ content: '⚠️ 1-10 arasında geçerli yetkili rolü etiketlemelisin.' });
             }
 
+            console.log(`[DESTEK-KUR] Rol kontrolü başladı | adet=${rolIDleri.length}`);
             const roller = await Promise.all(rolIDleri.map(id => interaction.guild.roles.fetch(id).catch(() => null)));
+            console.log('[DESTEK-KUR] Rol kontrolü tamamlandı');
             if (roller.some(role => !role || role.id === interaction.guild.id)) {
                 return interaction.editReply({ content: '⚠️ Girilen rollerden biri bu sunucuda bulunamadı. Rol etiketlerini kontrol et.' });
             }
@@ -100,19 +104,27 @@ module.exports = {
                     .setEmoji('<:bilet:1505453733969006602>')
             );
 
-            await biletKanali.send({ embeds: [anaEmbed], components: [row] });
+            console.log(`[DESTEK-KUR] Panel gönderimi başladı | channel=${biletKanali.id}`);
+            const panelSend = await Promise.race([
+                biletKanali.send({ embeds: [anaEmbed], components: [row] }),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('Panel mesajı gönderimi 12 saniyede tamamlanmadı.')), 12000))
+            ]);
+            console.log(`[DESTEK-KUR] Panel gönderildi | message=${panelSend.id}`);
             ayarKaydet(interaction.guild.id, 'destekRolleri', rolIDleri);
             ayarKaydet(interaction.guild.id, 'logKanaliDestek', logKanali.id);
             ayarKaydet(interaction.guild.id, 'destekConfig', {
                 roles: rolIDleri,
                 logChannelId: logKanali.id
             });
+            console.log('[DESTEK-KUR] Ayarlar kaydedildi; kullanıcıya sonuç gönderiliyor');
             return interaction.editReply({
                 content: `✅ **TMF Destek Sistemi kuruldu.**\nLog Kanalı: ${logKanali}\nYetkili Rol Sayısı: ${rolIDleri.length}`
             });
         } catch (error) {
-            console.error('Destek kurulum hatası:', error);
-            return interaction.editReply({ content: '<a:baarsz:1505146967817326675> Sistem kurulumunda hata oluştu!' });
+            console.error(`[DESTEK-KUR] Kurulum hatası | interaction=${interaction.id}:`, error);
+            return interaction.editReply({ content: `⚠️ Destek kurulumu tamamlanamadı: ${String(error?.message || 'Bilinmeyen hata').slice(0, 250)}` }).catch(replyError => {
+                console.error('[DESTEK-KUR] Hata yanıtı gönderilemedi:', replyError);
+            });
         }
     },
 
