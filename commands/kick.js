@@ -1,4 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
+const { emoji } = require('../utils/emojis');
 
 module.exports = {
     requiredPerms: [PermissionFlagsBits.KickMembers],
@@ -58,12 +59,12 @@ module.exports = {
             await member.kick(reason.slice(0, 500));
 
             const embed = new EmbedBuilder()
-                .setTitle('✨ TMF | Kullanıcı Atıldı')
+                .setTitle(emoji('uyari') + ' TMF | Kullanıcı Atıldı')
                 .setDescription('**' + user.tag + '** sunucudan atıldı.')
                 .addFields(
-                    { name: '👤 Kullanıcı', value: user.tag, inline: true },
-                    { name: '🛡️ Yetkili', value: interaction.user.tag, inline: true },
-                    { name: '📝 Sebep', value: reason.slice(0, 1000), inline: false }
+                    { name: emoji('uzaybot_kullanicilar') + ' Kullanıcı', value: user.tag, inline: true },
+                    { name: emoji('Yetkili') + ' Yetkili', value: interaction.user.tag, inline: true },
+                    { name: emoji('Paper') + ' Sebep', value: reason.slice(0, 1000), inline: false }
                 )
                 .setColor('#f1c40f')
                 .setTimestamp();
@@ -72,11 +73,11 @@ module.exports = {
 
             user.send({
                 embeds: [new EmbedBuilder()
-                    .setTitle('✨ TMF | Sunucudan Atıldınız')
+                    .setTitle(emoji('uyari') + ' TMF | Sunucudan Atıldınız')
                     .setDescription('**' + guild.name + '** sunucusundan atıldınız.')
                     .addFields(
                         { name: '📝 Sebep', value: reason.slice(0, 1000) },
-                        { name: 'Atan yetkili', value: interaction.user.tag }
+                        { name: emoji('Yetkili') + ' Atan yetkili', value: interaction.user.tag }
                     )
                     .setColor('#e67e22')
                     .setTimestamp()]
